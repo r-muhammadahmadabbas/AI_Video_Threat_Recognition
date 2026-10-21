@@ -25,12 +25,9 @@ build/
 *.egg-info/
 
 # Environment
-.env
-.env.local
 .env.*.local
 
 # IDE
-.vscode/
 .idea/
 *.swp
 *.swo
@@ -65,3 +62,5 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/.next/
 backend/runs/
+config.bat
+node_modules
