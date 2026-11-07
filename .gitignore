@@ -30,7 +30,6 @@ build/
 .env.*.local
 
 # IDE
-.vscode/
 .idea/
 *.swp
 *.swo
@@ -72,3 +71,7 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/.next/
 backend/runs/
+branch_structure.json
+temp_auto_push.bat
+temp_interactive_push.bat
+.gitignore
