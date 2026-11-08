@@ -240,3 +240,101 @@ class TestFallAssociation:
 
         assert track.fall_detected is False
         assert track.fall_confidence == 0.0
+
+    def test_overlapping_fall_attaches_even_if_center_misses_person(self):
+        # Lying fall box can be larger/shifted so its center sits just outside
+        # a tight person box; IoU should still associate them.
+        track = make_track(bbox=(100.0, 150.0, 160.0, 250.0))
+        analysis = FrameAnalysis(
+            falls=[fall(confidence=0.75, bbox=(90.0, 140.0, 250.0, 260.0))]
+        )
+        # fall center x=170 is outside the person box (x2=160)
+
+        apply_enrichment(snapshot(track), analysis)
+
+        assert track.fall_detected is True
+        assert track.fall_confidence == 0.75
+
+    def test_strong_orphan_fall_seeds_when_person_det_overlaps(self):
+        # Tracker dropout: person det + strong fall, but no track yet.
+        snap = snapshot()
+        person = Detection(
+            bbox=(410.0, 146.0, 503.0, 240.0),
+            confidence=0.38,
+            class_id=0,
+            class_name="person",
+        )
+        analysis = FrameAnalysis(
+            persons=[person],
+            falls=[fall(confidence=0.73, bbox=(380.0, 150.0, 505.0, 240.0))],
+        )
+
+        apply_enrichment(snap, analysis)
+
+        assert len(snap.tracked) == 1
+        seeded = snap.tracked[0]
+        assert seeded.tracker_id < 0
+        assert seeded.fall_detected is True
+        assert seeded.fall_confidence == 0.73
+
+    def test_strong_orphan_fall_without_person_det_does_not_seed(self):
+        snap = snapshot()
+        apply_enrichment(
+            snap,
+            FrameAnalysis(falls=[fall(confidence=0.73, bbox=(380.0, 150.0, 505.0, 240.0))]),
+        )
+        assert snap.tracked == []
+
+    def test_weak_orphan_fall_does_not_seed_track(self):
+        snap = snapshot()
+        person = Detection(
+            bbox=(410.0, 146.0, 503.0, 240.0),
+            confidence=0.38,
+            class_id=0,
+            class_name="person",
+        )
+        apply_enrichment(
+            snap,
+            FrameAnalysis(
+                persons=[person],
+                falls=[fall(confidence=0.45, bbox=(380.0, 150.0, 505.0, 240.0))],
+            ),
+        )
+        assert snap.tracked == []
+
+    def test_upright_pose_blocks_orphan_fall_seed(self):
+        snap = snapshot()
+        # Nose must sit inside the fall box so posture is evaluated on it.
+        fall_box = (120.0, 140.0, 180.0, 280.0)
+        person = Detection(
+            bbox=(100.0, 100.0, 200.0, 300.0),
+            confidence=0.9,
+            class_id=0,
+            class_name="person",
+        )
+        pose = np.zeros((1, 17, 2), dtype=np.float32)
+        pose[0][0] = (150.0, 155.0)  # nose inside fall box
+        pose[0][5] = (140.0, 170.0)
+        pose[0][6] = (160.0, 170.0)
+        pose[0][11] = (140.0, 210.0)
+        pose[0][12] = (160.0, 210.0)
+        pose[0][13] = (140.0, 245.0)
+        pose[0][14] = (160.0, 245.0)
+        pose[0][15] = (140.0, 270.0)
+        pose[0][16] = (160.0, 270.0)
+        apply_enrichment(
+            snap,
+            FrameAnalysis(
+                persons=[person],
+                falls=[fall(confidence=0.8, bbox=fall_box)],
+                pose_keypoints=pose,
+            ),
+        )
+        assert snap.tracked == []
+
+    def test_strong_fall_already_on_track_does_not_duplicate(self):
+        track = make_track(bbox=(100.0, 100.0, 200.0, 300.0))
+        snap = snapshot(track)
+        apply_enrichment(snap, FrameAnalysis(falls=[fall(confidence=0.8)]))
+        assert len(snap.tracked) == 1
+        assert track.fall_detected is True

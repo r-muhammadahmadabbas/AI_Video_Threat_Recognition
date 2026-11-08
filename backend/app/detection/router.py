@@ -13,6 +13,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from app.config import settings
 from app.logging import get_logger
 from workers.cv_worker.pipeline import DetectionPipeline
 
@@ -37,9 +38,26 @@ def _get_pipeline() -> DetectionPipeline:
     if _pipeline is None:
         with _pipeline_lock:
             if _pipeline is None:
-                logger.info("Loading detection models")
+                logger.info(
+                    "Loading detection models",
+                    weapon=settings.model.weapon_detection_enabled,
+                    pose_fall=settings.model.pose_fall_detection_enabled,
+                    violence=settings.model.violence_detection_enabled,
+                )
+                # Full threat stack for upload analysis (same product idea as
+                # live CCTV): person + weapon + pose/fall + violence together.
+                # Weapon FPs are controlled by confidence/temporal filters, not
+                # by disabling the model.
                 _pipeline = DetectionPipeline(
-                    confidence=0.30, frame_rate=ANALYZED_FPS
+                    confidence=0.30,
+                    frame_rate=ANALYZED_FPS,
+                    weapon_enabled=True,
+                    weapon_confidence=max(
+                        0.55, settings.model.weapon_confidence
+                    ),
+                    violence_enabled=True,
+                    pose_enabled=True,
+                    fall_enabled=True,
                 )
     return _pipeline
 

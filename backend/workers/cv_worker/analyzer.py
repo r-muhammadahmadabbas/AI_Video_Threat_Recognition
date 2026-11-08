@@ -67,7 +67,7 @@ class AnalyzerConfig:
     device: str = "cpu"
 
     weapon_enabled: bool = False
-    weapon_model_path: str = str(DEFAULT_MODELS_DIR / "model" / "best.pt")
+    weapon_model_path: str = str(DEFAULT_MODELS_DIR / "model" / "weapon-yolo26n.pt")
     weapon_confidence: float = 0.25
     weapon_interval: int = 1
 
@@ -148,10 +148,14 @@ class FrameAnalyzer:
         if weapon_model is not None:
             self._weapon_model: WeaponModel | None = weapon_model
         elif self._config.weapon_enabled:
+            # Require 2 consistent frames before confirming a gun/knife so
+            # single-frame phone/hand lookalikes do not raise weapon alerts.
             self._weapon_model = WeaponDetector(
                 model_path=self._config.weapon_model_path,
                 confidence=self._config.weapon_confidence,
                 device=self._config.device,
+                temporal_window=2,
+                temporal_history=6,
             )
         else:
             self._weapon_model = None

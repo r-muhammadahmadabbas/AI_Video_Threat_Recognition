@@ -54,6 +54,10 @@ data/accuracy/**/*.mkv
 data/coco/
 data/urfd/
 data/weapons/
+data/weapons_yolo/
+data/fall_sources/
+data/fall_yolo26/
+data/kaggle_upload/
 backend/models/
 backend/logs/
 frontend/node_modules/

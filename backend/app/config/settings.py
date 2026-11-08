@@ -69,7 +69,12 @@ class AuthSettings(BaseSettings):
 
 
 class ModelSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="MODEL_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_prefix="MODEL_",
+        extra="ignore",
+    )
 
     weights_dir: str = "./models"
     detector_name: Literal["yolo26n", "yolo26s", "yolo26m", "yolo26l", "yolo26x"] = "yolo26n"
@@ -80,10 +85,10 @@ class ModelSettings(BaseSettings):
     inference_device: Literal["cpu", "cuda", "mps"] = "cpu"
     inference_batch_size: int = 1
     inference_target_fps: float = 5.0
-    weapon_detection_enabled: bool = False
-    weapon_confidence: float = 0.25
-    pose_fall_detection_enabled: bool = False
-    violence_detection_enabled: bool = False
+    weapon_detection_enabled: bool = True
+    weapon_confidence: float = 0.55
+    pose_fall_detection_enabled: bool = True
+    violence_detection_enabled: bool = True
 
 
 class VideoSettings(BaseSettings):

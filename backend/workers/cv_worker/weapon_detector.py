@@ -1,7 +1,8 @@
-"""Weapon detection using pre-trained YOLO26x model with temporal confirmation.
+"""Weapon detection using the fine-tuned YOLO26n model with temporal confirmation.
 
-Detects firearms, melee weapons, explosives, and related threat objects
-in video frames. Trained on 130K images (Weapons-130K dataset).
+Detects firearms and melee weapons. Phone, purse, bill, and card are
+lookalikes and do not raise an alert. The previous Weapons-130K YOLO26x
+weights remain at models/model/best.pt and are not loaded.
 
 Accuracy improvements:
 - Temporal voting: weapon must appear in N consecutive frames
@@ -27,25 +28,24 @@ if TYPE_CHECKING:
 
 
 WEAPON_CLASSES = {
-    0: "blunt_weapon",
-    1: "explosive",
-    2: "fire_smoke",
-    3: "firearm",
-    4: "melee_weapon",
-    5: "person",
-    6: "tool",
+    0: "firearm",
+    1: "melee_weapon",
+    2: "smartphone",
+    3: "purse",
+    4: "bill",
+    5: "card",
 }
 
-THREAT_CLASSES = {"firearm", "melee_weapon", "explosive", "blunt_weapon"}
+THREAT_CLASSES = {"firearm", "melee_weapon"}
 
 CLASS_CONFIDENCE = {
-    "firearm": 0.35,
-    "melee_weapon": 0.35,
-    "explosive": 0.35,
-    "blunt_weapon": 0.35,
-    "person": 0.40,
-    "fire_smoke": 0.40,
-    "tool": 0.40,
+    # Raised to cut phone/remote/hand false guns on ADL / indoor clips.
+    "firearm": 0.55,
+    "melee_weapon": 0.50,
+    "smartphone": 0.45,
+    "purse": 0.45,
+    "bill": 0.45,
+    "card": 0.45,
 }
 
 
@@ -63,7 +63,7 @@ class WeaponDetection:
 
 
 class WeaponDetector:
-    """YOLO26x-based weapon detector with temporal confirmation.
+    """YOLO26n weapon detector with temporal confirmation.
 
     Uses multi-frame voting to reduce false positives: a weapon must be
     detected in at least `temporal_window` frames within the last
@@ -82,7 +82,7 @@ class WeaponDetector:
     ) -> None:
         if model_path is None:
             model_path = str(
-                Path(__file__).resolve().parents[2] / "models" / "model" / "best.pt"
+                Path(__file__).resolve().parents[2] / "models" / "model" / "weapon-yolo26n.pt"
             )
         self.model = YOLO(model_path)
         self.confidence = confidence

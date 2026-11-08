@@ -134,6 +134,11 @@ class DetectionPipeline:
         frame_rate: float = 1.0,
         analyzer: FrameAnalyzer | None = None,
         tracker: Tracker | None = None,
+        weapon_enabled: bool = True,
+        weapon_confidence: float | None = None,
+        violence_enabled: bool = True,
+        pose_enabled: bool = True,
+        fall_enabled: bool = True,
     ) -> None:
         """Build a pipeline.
 
@@ -147,18 +152,23 @@ class DetectionPipeline:
 
         ``analyzer`` and ``tracker`` exist so tests can inject fakes and avoid
         loading any model weights; production callers pass only ``confidence``.
+        Weapon/violence flags come from app settings on the upload API so
+        ``MODEL_WEAPON_DETECTION_ENABLED=false`` actually turns guns off.
         """
+        weapon_conf = (
+            confidence if weapon_confidence is None else weapon_confidence
+        )
         self._analyzer = analyzer or FrameAnalyzer(
             AnalyzerConfig(
                 person_confidence=confidence,
-                weapon_enabled=True,
-                weapon_confidence=confidence,
+                weapon_enabled=weapon_enabled,
+                weapon_confidence=weapon_conf,
                 weapon_interval=6,
-                pose_enabled=True,
+                pose_enabled=pose_enabled,
                 pose_interval=6,
-                fall_enabled=True,
+                fall_enabled=fall_enabled,
                 fall_confidence=FALL_CONFIDENCE,
-                violence_enabled=True,
+                violence_enabled=violence_enabled,
                 violence_interval=2,
             )
         )

@@ -3,8 +3,8 @@
 Usage:
     python process_video.py path/to/video.mp4
 
-Uses YOLO26x (pre-trained on 130K weapon images) to detect firearms,
-melee weapons, and explosives in each frame.
+Uses the fine-tuned YOLO26n weights to detect firearms and melee weapons.
+Phone, purse, bill, and card are reported and are not threats.
 """
 
 from __future__ import annotations

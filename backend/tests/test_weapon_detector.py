@@ -43,7 +43,7 @@ class TestClassThresholds:
     def test_floor_rejects_detections_below_class_threshold(self, monkeypatch):
         detector = build_detector(
             monkeypatch,
-            [FakeBox(3, 0.30, [11, 0, 21, 10])],
+            [FakeBox(0, 0.30, [11, 0, 21, 10])],
             class_thresholds={"firearm": 0.35},
         )
 
@@ -52,7 +52,7 @@ class TestClassThresholds:
     def test_detection_above_floor_is_kept(self, monkeypatch):
         detector = build_detector(
             monkeypatch,
-            [FakeBox(3, 0.40, [11, 0, 21, 10])],
+            [FakeBox(0, 0.40, [11, 0, 21, 10])],
             class_thresholds={"firearm": 0.35},
         )
 
@@ -63,7 +63,7 @@ class TestClassThresholds:
     def test_configured_confidence_raises_the_floor(self, monkeypatch):
         detector = build_detector(
             monkeypatch,
-            [FakeBox(3, 0.40, [11, 0, 21, 10])],
+            [FakeBox(0, 0.40, [11, 0, 21, 10])],
             confidence=0.6,
             class_thresholds={"firearm": 0.35},
         )
@@ -75,8 +75,8 @@ class TestClassThresholds:
         detector = build_detector(
             monkeypatch,
             [
-                FakeBox(3, 0.34, [11, 0, 21, 10]),
-                FakeBox(4, 0.36, [11, 12, 21, 22]),
+                FakeBox(0, 0.54, [11, 0, 21, 10]),  # below firearm 0.55
+                FakeBox(1, 0.51, [11, 12, 21, 22]),  # above melee 0.50
             ],
         )
 
@@ -89,12 +89,12 @@ class TestClassThresholds:
     ):
         detector = build_detector(
             monkeypatch,
-            [FakeBox(5, 0.45, [11, 0, 21, 10])],
+            [FakeBox(2, 0.46, [11, 0, 21, 10])],
         )
 
         detections = detector.detect(frame())
 
-        assert [d.class_name for d in detections] == ["person"]
+        assert [d.class_name for d in detections] == ["smartphone"]
         assert all(not d.is_threat for d in detections)
 
     def test_flip_pass_runs_at_lowest_effective_threshold(self, monkeypatch):
