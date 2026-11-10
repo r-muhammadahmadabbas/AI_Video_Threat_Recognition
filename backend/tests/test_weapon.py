@@ -43,13 +43,16 @@ def residence(rule, tid=1) -> float:
     return rule.residence_seconds.get(tid, 0.0)
 
 
-def inside_track(tid=1, conf=1.0, weapon=True, weapon_conf=0.9):
+def inside_track(
+    tid=1, conf=1.0, weapon=True, weapon_conf=0.9, weapon_checked=True
+):
     return make_track(
         tid,
         bbox=(150.0, 100.0, 250.0, 250.0),
         confidence=conf,
         weapon_detected=weapon,
         weapon_confidence=weapon_conf,
+        weapon_checked=weapon_checked,
     )
 
 
@@ -83,6 +86,21 @@ class TestWeaponPresenceGating:
 
         assert run(rule, unarmed, runtime, frames=50) == []
         assert residence(rule) == 0.0
+
+    def test_unchecked_frames_keep_the_dwell_clock(self, runtime):
+        rule = make_rule(config=WeaponConfig(dwell_seconds=5.0, grace_seconds=0.0))
+        armed = inside_track()
+        skipped = inside_track(weapon=False, weapon_checked=False)
+
+        rule.update([make_observation(armed, runtime)], 0.0, 0.0)
+        triggers = []
+        for second in range(1, 6):
+            triggers += rule.update(
+                [make_observation(skipped, runtime)], float(second), 1.0
+            )
+
+        assert len(triggers) == 1
+        assert residence(rule) >= 5.0
 
     def test_losing_the_weapon_ends_the_episode(self, runtime):
         rule = make_rule(

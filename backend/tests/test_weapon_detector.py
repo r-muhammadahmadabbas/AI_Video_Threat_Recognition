@@ -22,6 +22,14 @@ class FakeYOLO:
         self.calls = 0
         self.last_source = None
         self.last_kwargs = {}
+        self.names = {
+            0: "firearm",
+            1: "melee_weapon",
+            2: "smartphone",
+            3: "purse",
+            4: "bill",
+            5: "card",
+        }
 
     def predict(self, source, **kwargs):
         self.calls += 1
@@ -108,3 +116,21 @@ class TestClassThresholds:
         detector.detect(frame())
 
         assert detector._run_confidence == 0.35
+
+    def test_near_duplicate_same_class_boxes_collapse_to_one(self):
+        # Flip-TTA style twin: same class, nearby centers, modest IoU.
+        dets = [
+            weapon_detector.WeaponDetection(
+                "firearm", 0.78, (100.0, 100.0, 140.0, 130.0)
+            ),
+            weapon_detector.WeaponDetection(
+                "firearm", 0.57, (108.0, 102.0, 148.0, 132.0)
+            ),
+        ]
+
+        kept = weapon_detector.WeaponDetector._class_aware_nms(
+            dets, iou_threshold=0.35
+        )
+
+        assert len(kept) == 1
+        assert kept[0].confidence == 0.78

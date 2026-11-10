@@ -25,7 +25,7 @@ def fall(confidence=0.8, bbox=(140.0, 140.0, 160.0, 160.0)):
 class TestWeaponAssociation:
     def test_weapon_centered_on_person_is_attached(self):
         track = make_track(bbox=(100.0, 100.0, 200.0, 300.0))
-        analysis = FrameAnalysis(weapons=[weapon()])
+        analysis = FrameAnalysis(weapons=[weapon()], weapons_checked=True)
 
         apply_enrichment(snapshot(track), analysis)
 
@@ -34,7 +34,10 @@ class TestWeaponAssociation:
 
     def test_weapon_center_outside_the_person_is_not_attached(self):
         track = make_track(bbox=(100.0, 100.0, 200.0, 300.0))
-        analysis = FrameAnalysis(weapons=[weapon(bbox=(210.0, 150.0, 230.0, 170.0))])
+        analysis = FrameAnalysis(
+            weapons=[weapon(bbox=(210.0, 150.0, 230.0, 170.0))],
+            weapons_checked=True,
+        )
 
         apply_enrichment(snapshot(track), analysis)
 
@@ -47,7 +50,8 @@ class TestWeaponAssociation:
             weapons=[
                 weapon("melee_weapon", 0.4),
                 weapon("firearm", 0.9),
-            ]
+            ],
+            weapons_checked=True,
         )
 
         apply_enrichment(snapshot(track), analysis)
@@ -56,7 +60,9 @@ class TestWeaponAssociation:
 
     def test_flags_do_not_leak_between_frames(self):
         track = make_track(bbox=(100.0, 100.0, 200.0, 300.0))
-        apply_enrichment(snapshot(track), FrameAnalysis(weapons=[weapon()]))
+        apply_enrichment(
+            snapshot(track), FrameAnalysis(weapons=[weapon()], weapons_checked=True)
+        )
         assert track.weapon_detected is True
 
         apply_enrichment(snapshot(track), FrameAnalysis())

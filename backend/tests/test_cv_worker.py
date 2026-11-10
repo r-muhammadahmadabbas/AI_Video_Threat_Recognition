@@ -718,6 +718,7 @@ class TestIncidentEvidence:
         worker._tracker = ByteTrackTracker(frame_rate=30.0)
 
         TestIncidentPersistence._run(worker)
+        worker.stop()
 
         assert worker._recorded_incidents == 1
         assert worker._stored_evidence == 1
@@ -770,6 +771,7 @@ class TestIncidentEvidence:
         worker._clip_writer.cut = boom
 
         TestIncidentPersistence._run(worker)
+        worker.stop()
 
         assert worker._recorded_incidents == 1
         assert worker._failed_evidence == 1

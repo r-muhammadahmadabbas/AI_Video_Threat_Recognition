@@ -87,8 +87,22 @@ class TestBuildRuntime:
         assert runtime.zones[0].config.coordinate_space == "normalized"
 
     def test_zone_bound_rules_need_the_zone(self):
-        runtime = build_runtime(camera(), [], [rule_row(1, "loitering", zone_id=99)])
+        runtime = build_runtime(
+            camera(), [], [rule_row(1, "weapon", zone_id=99)]
+        )
         assert runtime.rules == []
+
+    def test_loitering_and_crowd_are_temporarily_disabled(self):
+        runtime = build_runtime(
+            camera(),
+            [zone_row()],
+            [
+                rule_row(1, "loitering", zone_id=1),
+                rule_row(2, "crowd_anomaly", zone_id=1),
+                rule_row(3, "weapon"),
+            ],
+        )
+        assert [rule.rule_id for rule in runtime.rules] == ["weapon"]
 
     def test_rule_without_zone_gets_full_frame_zone(self):
         runtime = build_runtime(
