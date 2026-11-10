@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { DetectionResult, RuleTrigger } from "@/types";
 import { drawDetectionOverlay } from "@/lib/overlay";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,8 @@ interface DetectionGroup {
   detections: DetectionResult[];
 }
 
+/** Cap so portrait / 4K uploads don't blow up the analysis panel. */
+const MAX_DISPLAY_HEIGHT_CSS = "min(70vh, 560px)";
 const MATCH_TOLERANCE_SECONDS = 0.4;
 
 export function MediaOverlay({
@@ -29,9 +31,6 @@ export function MediaOverlay({
 }: MediaOverlayProps) {
   const mediaRef = useRef<HTMLVideoElement | HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [aspectRatio, setAspectRatio] = useState(
-    mediaType === "video" ? 16 / 9 : 4 / 3,
-  );
 
   const groups = useMemo<DetectionGroup[]>(() => {
     const byTimestamp = new Map<number, DetectionResult[]>();
@@ -80,23 +79,29 @@ export function MediaOverlay({
         : (media as HTMLImageElement).naturalHeight;
     if (!sourceWidth || !sourceHeight) return;
 
-    const rect = media.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
+    // Bitmap = source pixels. CSS box = media box. Wrapper hugs the media, so
+    // there is no letterbox mismatch between picture and boxes.
+    if (canvas.width !== sourceWidth || canvas.height !== sourceHeight) {
+      canvas.width = sourceWidth;
+      canvas.height = sourceHeight;
+    }
 
-    canvas.width = sourceWidth;
-    canvas.height = sourceHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    const rect = media.getBoundingClientRect();
     const time =
       mediaType === "video" ? (media as HTMLVideoElement).currentTime : 0;
     const group = groupAt(time);
+
+    // Transparent overlay on the same box as the media — boxes stay glued to
+    // the picture while native controls remain visible underneath.
     drawDetectionOverlay(
       ctx,
       sourceWidth,
       sourceHeight,
-      rect.width,
-      rect.height,
+      Math.max(1, rect.width),
+      Math.max(1, rect.height),
       group?.detections ?? [],
       events,
       group?.timestamp ?? time,
@@ -116,18 +121,7 @@ export function MediaOverlay({
       draw();
       frame = requestAnimationFrame(loop);
     };
-    const onLoaded = () => {
-      const width =
-        mediaType === "video"
-          ? (media as HTMLVideoElement).videoWidth
-          : (media as HTMLImageElement).naturalWidth;
-      const height =
-        mediaType === "video"
-          ? (media as HTMLVideoElement).videoHeight
-          : (media as HTMLImageElement).naturalHeight;
-      if (width && height) setAspectRatio(width / height);
-      draw();
-    };
+    const onLoaded = () => draw();
     const onPlay = () => {
       cancel();
       loop();
@@ -140,11 +134,12 @@ export function MediaOverlay({
     if (mediaType === "video") {
       const video = media as HTMLVideoElement;
       video.addEventListener("loadedmetadata", onLoaded);
+      video.addEventListener("loadeddata", onLoaded);
       video.addEventListener("play", onPlay);
       video.addEventListener("pause", onPause);
       video.addEventListener("seeked", draw);
       video.addEventListener("timeupdate", draw);
-      if (video.readyState >= 1) onLoaded();
+      if (video.readyState >= 2) onLoaded();
       if (!video.paused) loop();
     } else {
       const image = media as HTMLImageElement;
@@ -152,9 +147,8 @@ export function MediaOverlay({
       if (image.complete) onLoaded();
     }
 
-    const observer = new ResizeObserver(draw);
+    const observer = new ResizeObserver(() => draw());
     observer.observe(media);
-    draw();
 
     return () => {
       cancel();
@@ -162,6 +156,7 @@ export function MediaOverlay({
       if (mediaType === "video") {
         const video = media as HTMLVideoElement;
         video.removeEventListener("loadedmetadata", onLoaded);
+        video.removeEventListener("loadeddata", onLoaded);
         video.removeEventListener("play", onPlay);
         video.removeEventListener("pause", onPause);
         video.removeEventListener("seeked", draw);
@@ -170,38 +165,52 @@ export function MediaOverlay({
         (media as HTMLImageElement).removeEventListener("load", onLoaded);
       }
     };
-  }, [draw, mediaType]);
+  }, [draw, mediaType, src]);
 
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-xl border border-border bg-black",
+        "flex w-full justify-center rounded-xl border border-border bg-neutral-950",
         className,
       )}
-      style={{ aspectRatio: String(aspectRatio) }}
     >
-      {mediaType === "video" ? (
-        <video
-          ref={mediaRef as React.RefObject<HTMLVideoElement>}
-          src={src}
-          controls
-          playsInline
-          className="absolute inset-0 h-full w-full object-contain"
+      {/*
+        Hug the media’s own aspect (no forced full-width 16:9 stage). Cap height
+        so large source resolutions stay watchable in the report panel.
+      */}
+      <div
+        className="relative max-w-full"
+        style={{ maxHeight: MAX_DISPLAY_HEIGHT_CSS, maxWidth: "960px" }}
+      >
+        {mediaType === "video" ? (
+          <video
+            ref={mediaRef as React.RefObject<HTMLVideoElement>}
+            src={src}
+            controls
+            playsInline
+            className="block h-auto max-w-full"
+            style={{ maxHeight: MAX_DISPLAY_HEIGHT_CSS }}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            ref={mediaRef as React.RefObject<HTMLImageElement>}
+            src={src}
+            alt="Detection result"
+            className="block h-auto max-w-full"
+            style={{ maxHeight: MAX_DISPLAY_HEIGHT_CSS }}
+          />
+        )}
+        {/*
+          Canvas stacks on the same box as the media. pointer-events-none keeps
+          native video controls usable; compositing paints boxes into the frame.
+        */}
+        <canvas
+          ref={canvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
         />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          ref={mediaRef as React.RefObject<HTMLImageElement>}
-          src={src}
-          alt="Detection result"
-          className="absolute inset-0 h-full w-full object-contain"
-        />
-      )}
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      />
+      </div>
     </div>
   );
 }

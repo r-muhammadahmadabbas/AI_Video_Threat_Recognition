@@ -21,13 +21,13 @@ export function AppRail() {
       <Link
         href="/"
         aria-label="Threat Recognition — dashboard"
-        className="mb-6 flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 text-primary transition-colors hover:bg-primary/25"
+        className="mb-6 flex h-11 w-11 items-center justify-center rounded-lg bg-primary/15 text-primary transition-colors hover:bg-primary/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ScanSearch className="h-5 w-5" aria-hidden="true" />
       </Link>
 
       <nav
-        className="flex flex-1 flex-col items-center gap-1"
+        className="flex flex-1 flex-col items-center gap-1.5"
         aria-label="Primary"
       >
         {items.map((item) => {
@@ -40,7 +40,7 @@ export function AppRail() {
               aria-current={active ? "page" : undefined}
               title={item.label}
               className={cn(
-                "relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors",
+                "relative flex h-11 w-11 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 active
                   ? "bg-primary/15 text-primary"
                   : "text-muted-foreground hover:bg-surface-3 hover:text-foreground",

@@ -17,15 +17,21 @@ import { api, apiErrorMessage } from "@/lib/api";
 import { Camera, Paginated, PolygonPoint, Zone } from "@/types";
 import { useFetch } from "@/hooks/use-fetch";
 import { useAuthenticatedBlob } from "@/hooks/use-authenticated-blob";
-import { EmptyState, ErrorState } from "@/components/empty-state";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { FormField, FormSection } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -45,8 +51,6 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
-
 const ZONE_TYPES = ["restricted", "loitering", "privacy", "crowd"];
 
 function drawCanvas(
@@ -339,17 +343,29 @@ export default function ZonesPage() {
       toast.error("Draw at least 3 points to form a polygon");
       return;
     }
-    const payload = {
-      ...form,
-      polygon: [points.map((point) => [point.x, point.y])],
-    };
+    if (!editing && !form.camera_id) {
+      toast.error("Select a camera");
+      return;
+    }
+    const polygon = [points.map((point) => [point.x, point.y])];
     setSaving(true);
     try {
       if (editing) {
-        await api.updateZone(editing.id, payload);
+        await api.updateZone(editing.id, {
+          name: form.name,
+          zone_type: form.zone_type,
+          polygon,
+          is_active: form.is_active,
+        });
         toast.success("Zone updated");
       } else {
-        await api.createZone(payload);
+        await api.createZone({
+          name: form.name,
+          camera_id: form.camera_id,
+          zone_type: form.zone_type,
+          polygon,
+          is_active: form.is_active,
+        });
         toast.success("Zone created");
       }
       setOpen(false);
@@ -378,34 +394,34 @@ export default function ZonesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Zones</h1>
-          <p className="text-sm text-muted-foreground">
-            Define detection zones on camera feeds
-          </p>
-        </div>
-        <Button onClick={openCreate} className="gap-1.5">
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add zone
-        </Button>
-      </div>
+      <PageHeader
+        title="Zones"
+        description="Define detection zones on camera feeds"
+        actions={
+          <Button onClick={openCreate} className="gap-1.5">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add zone
+          </Button>
+        }
+      />
 
-      {error && <ErrorState message={error} />}
+      {error ? <ErrorState message={error} onRetry={refetch} /> : null}
 
       <Card>
         <CardContent className="p-5">
           {loading && !data ? (
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-12" />
-              ))}
-            </div>
+            <LoadingBlock rows={4} />
           ) : !data || data.items.length === 0 ? (
             <EmptyState
               title="No zones defined"
               description="Draw polygons on a camera snapshot to activate zone rules."
               icon={MapPin}
+              action={
+                <Button onClick={openCreate} size="sm" className="gap-1.5">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add zone
+                </Button>
+              }
             />
           ) : (
             <Table>
@@ -470,71 +486,91 @@ export default function ZonesPage() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit zone" : "Add zone"}</DialogTitle>
+            <DialogDescription>
+              Draw a polygon on the camera snapshot. At least three points are
+              required.
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="zone-name">Name</Label>
-                <Input
-                  id="zone-name"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label>Camera</Label>
-                <Select
-                  value={String(form.camera_id || "")}
-                  onValueChange={(value) =>
-                    setForm({ ...form, camera_id: Number(value) })
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <FormSection title="Placement">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField id="zone-name" label="Name">
+                  <Input
+                    id="zone-name"
+                    value={form.name}
+                    onChange={(e) =>
+                      setForm({ ...form, name: e.target.value })
+                    }
+                    required
+                  />
+                </FormField>
+                <FormField
+                  label="Camera"
+                  hint={
+                    editing
+                      ? "Camera cannot be changed after creation."
+                      : "Changing camera clears the polygon."
                   }
                 >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select camera" />
+                  <Select
+                    value={String(form.camera_id || "")}
+                    onValueChange={(value) =>
+                      setForm({
+                        ...form,
+                        camera_id: Number(value),
+                        polygon: [[]],
+                      })
+                    }
+                    disabled={!!editing}
+                  >
+                    <SelectTrigger aria-label="Camera">
+                      <SelectValue placeholder="Select camera" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {camerasData?.items.map((camera) => (
+                        <SelectItem key={camera.id} value={String(camera.id)}>
+                          {camera.name}
+                          {camera.width && camera.height
+                            ? ` (${camera.width}×${camera.height})`
+                            : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              </div>
+              <FormField label="Zone type">
+                <Select
+                  value={form.zone_type}
+                  onValueChange={(value) =>
+                    setForm({ ...form, zone_type: value })
+                  }
+                >
+                  <SelectTrigger aria-label="Zone type">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {camerasData?.items.map((camera) => (
-                      <SelectItem key={camera.id} value={String(camera.id)}>
-                        {camera.name}
-                        {camera.width && camera.height
-                          ? ` (${camera.width}×${camera.height})`
-                          : ""}
+                    {ZONE_TYPES.map((type) => (
+                      <SelectItem
+                        key={type}
+                        value={type}
+                        className="capitalize"
+                      >
+                        {type}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            </div>
+              </FormField>
+            </FormSection>
 
-            <div className="flex flex-col gap-2">
-              <Label>Zone type</Label>
-              <Select
-                value={form.zone_type}
-                onValueChange={(value) =>
-                  setForm({ ...form, zone_type: value })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ZONE_TYPES.map((type) => (
-                    <SelectItem key={type} value={type} className="capitalize">
-                      {type}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Label>Polygon editor</Label>
-              <p className="text-xs text-muted-foreground">
-                Click the snapshot to add points, then close the polygon.
-              </p>
+            <FormSection
+              title="Polygon"
+              description="Click the snapshot to add points, then close the polygon."
+            >
               {form.camera_id ? (
                 <PolygonEditor
+                  key={`${form.camera_id}-${editing?.id ?? "new"}`}
                   cameraId={form.camera_id}
                   initialPolygon={form.polygon}
                   onChange={(polygon) =>
@@ -548,9 +584,9 @@ export default function ZonesPage() {
                   Select a camera to load its snapshot and draw the polygon
                 </div>
               )}
-            </div>
+            </FormSection>
 
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-primary"

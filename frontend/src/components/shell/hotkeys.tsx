@@ -101,6 +101,8 @@ export function Hotkeys() {
           { keys: "G then A", label: "Go to Audit log" },
         ]
       : []),
+    { keys: "/", label: "Focus incidents filter (on Incidents)" },
+    { keys: "Enter / Space", label: "Open focused incident row" },
     { keys: "F", label: "Toggle incident inbox" },
     { keys: "?", label: "Show this help" },
   ];
