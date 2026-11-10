@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import get_session_dependency, engine
 from app.config import settings
+from app.db.session import engine
 
 router = APIRouter(prefix="/health", tags=["health"])
 
@@ -14,29 +14,37 @@ async def liveness():
 
 
 @router.get("/ready")
-async def readiness(session: AsyncSession = Depends(get_session_dependency)):
+async def readiness():
     try:
-        await session.execute(text("SELECT 1"))
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
         db_status = "connected"
     except Exception:
         db_status = "disconnected"
 
-    # Check Redis
     try:
         import redis.asyncio as redis
-        r = redis.from_url(settings.redis.url)
-        await r.ping()
-        await r.close()
+
+        client = redis.from_url(settings.redis.url)
+        try:
+            await client.ping()
+        finally:
+            await client.aclose()
         redis_status = "connected"
     except Exception:
         redis_status = "disconnected"
 
     healthy = db_status == "connected" and redis_status == "connected"
-    status_code = status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE
-
-    return {
+    content = {
         "status": "ok" if healthy else "error",
         "service": "api",
         "database": db_status,
         "redis": redis_status,
+        "backend": "sqlite" if settings.use_sqlite else "postgres",
     }
+    if not healthy:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content=content,
+        )
+    return content

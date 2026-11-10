@@ -33,6 +33,7 @@ class ThreatRuleCreate(ThreatRuleBase):
 
 class ThreatRuleUpdate(BaseModel):
     name: Optional[str] = None
+    zone_id: Optional[int] = None
     rule_type: Optional[ThreatRuleType] = None
     severity: Optional[ThreatRuleSeverity] = None
     is_active: Optional[bool] = None

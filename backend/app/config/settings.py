@@ -1,8 +1,26 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_AUTH_SECRETS = frozenset(
+    {
+        "dev-secret-key-change-in-production-min-32-chars",
+        "dev-secret-change-in-production-min-32-chars",
+    }
+)
+
+# app/config/settings.py → backend/
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_backend_path(path: str) -> str:
+    """Resolve relative paths against the backend package root, not cwd."""
+    candidate = Path(path)
+    if candidate.is_absolute():
+        return str(candidate)
+    return str((BACKEND_ROOT / candidate).resolve())
 
 
 class DatabaseSettings(BaseSettings):
@@ -33,13 +51,15 @@ class SQLiteSettings(BaseSettings):
 
     @property
     def url(self) -> str:
-        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        return f"sqlite+aiosqlite:///{self.path}"
+        resolved = resolve_backend_path(self.path)
+        Path(resolved).parent.mkdir(parents=True, exist_ok=True)
+        return f"sqlite+aiosqlite:///{resolved}"
 
     @property
     def sync_url(self) -> str:
-        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        return f"sqlite:///{self.path}"
+        resolved = resolve_backend_path(self.path)
+        Path(resolved).parent.mkdir(parents=True, exist_ok=True)
+        return f"sqlite:///{resolved}"
 
 
 class RedisSettings(BaseSettings):
@@ -87,8 +107,18 @@ class ModelSettings(BaseSettings):
     inference_target_fps: float = 5.0
     weapon_detection_enabled: bool = True
     weapon_confidence: float = 0.55
+    weapon_model_path: str = "./models/model/weapon-opensource-yolov8n.pt"
     pose_fall_detection_enabled: bool = True
     violence_detection_enabled: bool = True
+    violence_confidence: float = 0.55
+    violence_model_path: str = "./models/violence/violence-opensource-yolov8s.pt"
+
+    @model_validator(mode="after")
+    def _resolve_model_paths(self) -> "ModelSettings":
+        self.weights_dir = resolve_backend_path(self.weights_dir)
+        self.weapon_model_path = resolve_backend_path(self.weapon_model_path)
+        self.violence_model_path = resolve_backend_path(self.violence_model_path)
+        return self
 
 
 class VideoSettings(BaseSettings):
@@ -154,6 +184,7 @@ class AppSettings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        populate_by_name=True,
     )
 
     environment: Literal["development", "staging", "production"] = "development"
@@ -161,6 +192,11 @@ class AppSettings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
     workers: int = 1
+    # None = derive from ENVIRONMENT. Compose sets USE_SQLITE=false with Postgres.
+    sqlite_mode: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices("USE_SQLITE", "sqlite_mode"),
+    )
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:3000",
@@ -187,6 +223,8 @@ class AppSettings(BaseSettings):
 
     @property
     def use_sqlite(self) -> bool:
+        if self.sqlite_mode is not None:
+            return self.sqlite_mode
         return self.environment == "development"
 
     @property
@@ -196,6 +234,17 @@ class AppSettings(BaseSettings):
     @property
     def db_sync_url(self) -> str:
         return self.sqlite.sync_url if self.use_sqlite else self.database.sync_url
+
+    @model_validator(mode="after")
+    def _reject_default_auth_secret_outside_development(self) -> "AppSettings":
+        if (
+            self.environment != "development"
+            and self.auth.secret_key in DEFAULT_AUTH_SECRETS
+        ):
+            raise ValueError(
+                "AUTH_SECRET_KEY must be set to a unique value outside development"
+            )
+        return self
 
 
 settings = AppSettings()
