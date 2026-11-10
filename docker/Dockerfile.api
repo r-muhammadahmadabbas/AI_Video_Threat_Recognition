@@ -8,9 +8,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/pyproject.toml backend/README.md ./
-RUN pip install --no-cache-dir -e ".[dev]"
+RUN pip install --no-cache-dir -e .
 
 COPY backend/app ./app
+COPY backend/workers ./workers
+COPY backend/scripts ./scripts
+COPY backend/alembic ./alembic
+COPY backend/alembic.ini ./alembic.ini
 
 EXPOSE 8000
 

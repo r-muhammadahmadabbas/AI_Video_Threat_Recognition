@@ -1,17 +1,6 @@
+# Unused: workers.evidence_worker is not in the repository yet.
+# Kept as a stub so older docs that reference this path do not 404.
+# Remove this file once a real evidence worker lands and is wired in compose.
 FROM python:3.11-slim
-
 WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    libpq-dev \
-    ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY backend/pyproject.toml backend/README.md ./
-RUN pip install --no-cache-dir -e ".[dev]"
-
-COPY backend/app ./app
-COPY backend/workers ./workers
-
-CMD ["python", "-m", "workers.evidence_worker.main"]
+CMD ["python", "-c", "raise SystemExit('evidence_worker is not implemented yet')"]

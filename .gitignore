@@ -58,6 +58,14 @@ data/weapons_yolo/
 data/fall_sources/
 data/fall_yolo26/
 data/kaggle_upload/
+data/review/
+data/weapons_yolo_ft/
+data/accuracy/weapons/**/*.mp4
+data/accuracy/weapons/**/*.mov
+data/accuracy/weapons/**/*.avi
+data/accuracy/weapons/**/*.mkv
+data/accuracy/weapons/**/*.jpg
+data/accuracy/weapons/**/*.png
 backend/models/
 backend/logs/
 frontend/node_modules/
