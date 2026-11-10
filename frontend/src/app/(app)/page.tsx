@@ -3,21 +3,17 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo } from "react";
-import {
-  AlertTriangle,
-  Clock,
-  ScanSearch,
-  ShieldAlert,
-  Video,
-} from "lucide-react";
+import { AlertTriangle, Clock, ScanSearch, Video } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Camera, DashboardStats, Paginated } from "@/types";
 import { useFetch } from "@/hooks/use-fetch";
 import { useShell } from "@/components/shell/shell-context";
 import { timeAgo } from "@/lib/time";
 import { StatusDot } from "@/components/status-dot";
-import { EmptyState, ErrorState } from "@/components/empty-state";
+import { EmptyState, ErrorState, LoadingBlock } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { KpiTile } from "@/components/dashboard/kpi-tile";
+import { KpiStat } from "@/components/dashboard/kpi-strip";
 import { SiteTwinWidget } from "@/components/dashboard/site-twin-widget";
 import {
   buildSparkline,
@@ -133,97 +129,96 @@ export default function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            System overview and key metrics
-          </p>
-        </div>
-        <Button asChild className="gap-1.5">
-          <Link href="/detect">
-            <ScanSearch className="h-4 w-4" aria-hidden="true" />
-            New detection
-          </Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        description="System overview and key metrics"
+        actions={
+          <Button asChild className="gap-1.5">
+            <Link href="/detect">
+              <ScanSearch className="h-4 w-4" aria-hidden="true" />
+              New detection
+            </Link>
+          </Button>
+        }
+      />
 
-      {error ? <ErrorState message={error} /> : null}
+      {error ? <ErrorState message={error} onRetry={refetch} /> : null}
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="flex flex-col gap-3">
         {loading && !stats ? (
-          Array.from({ length: 6 }).map((_, index) => (
-            <Skeleton key={index} className="h-32" />
-          ))
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Skeleton key={index} className="h-36" />
+            ))}
+          </div>
         ) : (
           <>
-            <KpiTile
-              label="Cameras"
-              icon={Video}
-              valueText={`${stats?.online_cameras ?? 0}/${stats?.total_cameras ?? 0}`}
-              ring={{
-                value: stats?.online_cameras ?? 0,
-                total: stats?.total_cameras ?? 0,
-              }}
-              href="/cameras"
-              footer={
-                <p className="text-xs text-muted-foreground">online / total</p>
-              }
-            />
-            <KpiTile
-              label="Pending"
-              icon={Clock}
-              value={pending}
-              featured
-              tone={pending > 0 ? "critical" : "ok"}
-              allClear={pending === 0}
-              href="/incidents?status=pending_review"
-              footer={
-                pending === 0 && lastIncident ? (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <KpiTile
+                label="Pending review"
+                icon={Clock}
+                value={pending}
+                featured
+                tone={pending > 0 ? "critical" : "ok"}
+                allClear={pending === 0}
+                href="/incidents?status=pending_review"
+                footer={
+                  pending === 0 && lastIncident ? (
+                    <p className="text-xs text-muted-foreground">
+                      Last incident {timeAgo(lastIncident.first_seen_at)}
+                    </p>
+                  ) : pending > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Awaiting operator review
+                    </p>
+                  ) : null
+                }
+              />
+              <KpiTile
+                label="Cameras online"
+                icon={Video}
+                valueText={`${stats?.online_cameras ?? 0}/${stats?.total_cameras ?? 0}`}
+                ring={{
+                  value: stats?.online_cameras ?? 0,
+                  total: stats?.total_cameras ?? 0,
+                }}
+                href="/cameras"
+                footer={
                   <p className="text-xs text-muted-foreground">
-                    Last incident {timeAgo(lastIncident.first_seen_at)}
+                    online / configured
                   </p>
-                ) : pending > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    Awaiting review
-                  </p>
-                ) : null
-              }
-            />
-            <KpiTile
-              label="High risk"
-              icon={ShieldAlert}
-              value={stats?.very_high_risk_incidents ?? 0}
-              tone="warning"
-              href="/incidents"
-              footer={
-                <p className="text-xs text-muted-foreground">
-                  critical or high, open
-                </p>
-              }
-            />
-            <KpiTile
-              label="Last 24h"
-              icon={AlertTriangle}
-              value={stats?.incidents_last_24h ?? 0}
-              spark={spark}
-              footer={
-                <p className="text-xs text-muted-foreground">new incidents</p>
-              }
-            />
-            <KpiTile
-              label="Verified"
-              icon={ShieldAlert}
-              value={stats?.verified_incidents ?? 0}
-              tone="ok"
-              footer={<p className="text-xs text-muted-foreground">all time</p>}
-            />
-            <KpiTile
-              label="Dismissed"
-              icon={AlertTriangle}
-              value={stats?.dismissed_incidents ?? 0}
-              footer={<p className="text-xs text-muted-foreground">all time</p>}
-            />
+                }
+              />
+              <KpiTile
+                label="Incidents · last 24h"
+                icon={AlertTriangle}
+                value={stats?.incidents_last_24h ?? 0}
+                spark={spark}
+                footer={
+                  <p className="text-xs text-muted-foreground">new detections</p>
+                }
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <KpiStat
+                label="High risk open"
+                value={stats?.very_high_risk_incidents ?? 0}
+                tone="warning"
+                href="/incidents"
+                hint="critical or high"
+              />
+              <KpiStat
+                label="Verified"
+                value={stats?.verified_incidents ?? 0}
+                tone="ok"
+                hint="all time"
+              />
+              <KpiStat
+                label="Dismissed"
+                value={stats?.dismissed_incidents ?? 0}
+                hint="all time"
+              />
+            </div>
           </>
         )}
       </div>
@@ -267,18 +262,19 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               {camerasError ? (
-                <ErrorState message={camerasError} />
+                <ErrorState message={camerasError} onRetry={refetchCameras} />
               ) : camerasLoading && cameras.length === 0 ? (
-                <div className="flex flex-col gap-2">
-                  {Array.from({ length: 5 }).map((_, index) => (
-                    <Skeleton key={index} className="h-9" />
-                  ))}
-                </div>
+                <LoadingBlock rows={5} />
               ) : cameras.length === 0 ? (
                 <EmptyState
                   title="No cameras configured"
                   description="Add a camera to start monitoring zones and rules."
                   icon={Video}
+                  action={
+                    <Button asChild size="sm" variant="outline">
+                      <Link href="/cameras">Add camera</Link>
+                    </Button>
+                  }
                 />
               ) : offlineCameras.length === 0 ? (
                 <div className="flex items-center gap-2.5 py-2 text-sm text-muted-foreground">
@@ -302,7 +298,7 @@ export default function DashboardPage() {
                             : " · inference off"}
                         </p>
                       </div>
-                      <span className="text-[11px] uppercase text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         {camera.source_type}
                       </span>
                     </li>

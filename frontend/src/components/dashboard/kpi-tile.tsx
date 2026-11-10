@@ -86,9 +86,7 @@ export function KpiTile({
     >
       <div className="flex h-full flex-col gap-2 p-4">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {label}
-          </p>
+          <p className="text-sm font-medium text-muted-foreground">{label}</p>
           <span className={allClear ? "text-ok" : TONE_TEXT[tone]}>
             {allClear ? (
               <CircleCheck className="h-4 w-4" aria-hidden="true" />

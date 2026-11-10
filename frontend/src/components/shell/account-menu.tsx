@@ -45,7 +45,7 @@ export function AccountMenu({
           trigger === "avatar" ? "Account menu" : "Display and account settings"
         }
         className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           trigger === "avatar"
             ? "rounded-full bg-surface-3 text-sm font-semibold text-foreground hover:ring-2 hover:ring-ring"
             : "border border-border-strong bg-surface-2 text-muted-foreground hover:bg-surface-3 hover:text-foreground",
@@ -69,7 +69,7 @@ export function AccountMenu({
           </DialogHeader>
           <div className="flex flex-col gap-4 border-y border-border py-3">
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 Density
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -94,7 +94,7 @@ export function AccountMenu({
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 Rendering
               </span>
               <div className="grid grid-cols-2 gap-2">

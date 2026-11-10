@@ -67,7 +67,9 @@ class AnalyzerConfig:
     device: str = "cpu"
 
     weapon_enabled: bool = False
-    weapon_model_path: str = str(DEFAULT_MODELS_DIR / "model" / "weapon-yolo26n.pt")
+    weapon_model_path: str = str(
+        DEFAULT_MODELS_DIR / "model" / "weapon-opensource-yolov8n.pt"
+    )
     weapon_confidence: float = 0.25
     weapon_interval: int = 1
 
@@ -83,9 +85,14 @@ class AnalyzerConfig:
     fall_interval: int = 1
 
     violence_enabled: bool = False
-    violence_model_path: str = str(DEFAULT_MODELS_DIR / "violence" / "best.pt")
-    violence_confidence: float = 0.80
-    violence_class_ids: tuple[int, ...] = (0,)
+    # Musawer YOLOv8s fight/violence (MIT) — most reused open YOLO fight weight.
+    violence_model_path: str = str(
+        DEFAULT_MODELS_DIR / "violence" / "violence-opensource-yolov8s.pt"
+    )
+    violence_confidence: float = 0.55
+    # Musawer names: 0=non_violence, 1=violence. Prefer label matching in the
+    # runner; ids are a fallback for older single-class violence detectors.
+    violence_class_ids: tuple[int, ...] = (1,)
     violence_positive_labels: tuple[str, ...] = (
         "violence",
         "violent",
@@ -101,6 +108,9 @@ class FrameAnalysis:
 
     persons: list[Detection] = field(default_factory=list)
     weapons: list[WeaponDetection] = field(default_factory=list)
+    #: True when the weapon model ran on this frame. Empty ``weapons`` on an
+    #: unchecked frame means "not looked at", not "no weapon".
+    weapons_checked: bool = False
     falls: list[Detection] = field(default_factory=list)
     violence: bool = False
     violence_checked: bool = False
@@ -197,6 +207,7 @@ class FrameAnalyzer:
         analysis = FrameAnalysis(persons=self._person_model.detect(frame))
 
         if self._weapon_model is not None and self._due(index, self._config.weapon_interval):
+            analysis.weapons_checked = True
             analysis.weapons = [
                 detection
                 for detection in self._weapon_model.detect(frame)
@@ -296,13 +307,29 @@ def _build_violence_runner(
 ) -> ViolenceRunner:
     """Load a violence model and return the per-frame runner.
 
-    Supports both a frame classifier (``probs`` output) and the legacy
-    single-class detector (``boxes`` output), so a replacement classifier can
-    be dropped in without touching the pipeline.
+    Supports both a frame classifier (``probs`` output) and a detector
+    (``boxes`` output), so a replacement weight can be dropped in without
+    touching the pipeline. Box hits prefer class-name matching so two-class
+    open models (``violence`` / ``non_violence``) do not treat id ``0`` as a
+    threat just because older single-class weights used that id.
     """
     model = YOLO(model_path)
     threat_ids = set(class_ids)
-    positives = {label.lower() for label in positive_labels}
+    positives = {
+        label.lower().replace(" ", "_").replace("-", "_")
+        for label in positive_labels
+    }
+    negatives = {
+        "non_violence",
+        "nonviolence",
+        "no_violence",
+        "nofight",
+        "no_fight",
+        "normal",
+    }
+
+    def _normalize(label: object) -> str:
+        return str(label).lower().replace(" ", "_").replace("-", "_")
 
     def run(frame: np.ndarray) -> bool:
         results = model.predict(
@@ -312,18 +339,22 @@ def _build_violence_runner(
             probabilities = getattr(result, "probs", None)
             if probabilities is not None:
                 top = int(probabilities.top1)
-                label = str(result.names.get(top, top)).lower()
+                label = _normalize(result.names.get(top, top))
                 return (
                     float(probabilities.top1conf) > confidence
                     and label in positives
                 )
             if result.boxes is None:
                 continue
+            names = result.names or {}
             for box in result.boxes:
-                if (
-                    int(box.cls[0]) in threat_ids
-                    and float(box.conf[0]) > confidence
-                ):
+                if float(box.conf[0]) <= confidence:
+                    continue
+                class_id = int(box.cls[0])
+                label = _normalize(names.get(class_id, ""))
+                if label in negatives:
+                    continue
+                if label in positives or class_id in threat_ids:
                     return True
         return False
 

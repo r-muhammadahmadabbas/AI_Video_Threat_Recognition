@@ -21,6 +21,7 @@ class FakeAnalyzer:
     def __init__(self) -> None:
         self.persons: list[Detection] = []
         self.weapons: list[WeaponDetection] = []
+        self.weapons_checked = True
         self.falls: list[Detection] = []
         self.violence = False
         self.pose = None
@@ -35,6 +36,7 @@ class FakeAnalyzer:
         return FrameAnalysis(
             persons=list(self.persons),
             weapons=list(self.weapons),
+            weapons_checked=self.weapons_checked,
             falls=list(self.falls),
             violence=self.violence,
             violence_checked=True,
@@ -80,12 +82,15 @@ class TestDetectionOutput:
         assert weapon_row["track_id"] == -1
         assert weapon_row["is_threat"] is True
 
-    def test_horizontal_box_is_reported_as_fall(self, pipeline, analyzer):
+    def test_horizontal_box_alone_is_not_reported_as_fall(
+        self, pipeline, analyzer
+    ):
         analyzer.persons = [person(bbox=(100.0, 100.0, 300.0, 200.0))]
 
         _, detections = pipeline.process_frame(FRAME, 0.0)
 
-        assert detections[0]["fall"] is True
+        assert detections[0]["fall"] is False
+        assert detections[0]["is_threat"] is False
 
 
 class TestRuleEvents:
@@ -104,6 +109,25 @@ class TestRuleEvents:
         assert weapon_events[0].severity == "high"
         assert weapon_events[0].tracker_ids == [1]
 
+    def test_weapon_dwell_holds_when_the_model_skips_frames(
+        self, pipeline, analyzer
+    ):
+        analyzer.persons = [person()]
+        analyzer.weapons = [
+            WeaponDetection(class_name="firearm", confidence=0.9, bbox=WEAPON_BOX)
+        ]
+        analyzer.weapons_checked = True
+        pipeline.process_frame(FRAME, 0.0)
+
+        analyzer.weapons = []
+        analyzer.weapons_checked = False
+        for second in range(1, 6):
+            pipeline.process_frame(FRAME, float(second))
+
+        weapon_events = [e for e in pipeline.events if e.rule == "weapon"]
+        assert len(weapon_events) == 1
+        assert weapon_events[0].timestamp == 5.0
+
     def test_unarmed_person_never_emits_weapon_event(self, pipeline, analyzer):
         analyzer.persons = [person()]
 
@@ -112,15 +136,26 @@ class TestRuleEvents:
 
         assert [e for e in pipeline.events if e.rule == "weapon"] == []
 
-    def test_person_down_rule_fires_on_horizontal_box(self, pipeline, analyzer):
+    def test_person_down_rule_does_not_fire_on_horizontal_box_alone(
+        self, pipeline, analyzer
+    ):
         analyzer.persons = [person(bbox=(100.0, 100.0, 300.0, 200.0))]
 
-        for second in range(3):
+        for second in range(5):
             pipeline.process_frame(FRAME, float(second))
 
         down_events = [e for e in pipeline.events if e.rule == "person_down"]
+        assert down_events == []
+
+    def test_person_down_rule_fires_on_fall_model(self, pipeline, analyzer):
+        bbox = (100.0, 100.0, 200.0, 300.0)
+        analyzer.persons = [person(bbox=bbox)]
+        analyzer.falls = [person(bbox=bbox, confidence=0.9)]
+
+        pipeline.process_frame(FRAME, 0.0)
+
+        down_events = [e for e in pipeline.events if e.rule == "person_down"]
         assert len(down_events) == 1
-        assert down_events[0].timestamp == 2.0
         assert down_events[0].details["rule_name"] == "Person down"
 
     def test_wide_box_with_upright_pose_is_not_person_down(

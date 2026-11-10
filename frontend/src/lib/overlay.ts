@@ -35,8 +35,11 @@ export function drawDetectionOverlay(
   detections: DetectionResult[],
   events: RuleTrigger[],
   timestamp: number,
+  options?: { clear?: boolean },
 ): void {
-  ctx.clearRect(0, 0, sourceWidth, sourceHeight);
+  if (options?.clear !== false) {
+    ctx.clearRect(0, 0, sourceWidth, sourceHeight);
+  }
   if (sourceWidth <= 0 || sourceHeight <= 0 || displayWidth <= 0) return;
 
   const scale = Math.max(

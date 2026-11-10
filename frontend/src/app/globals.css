@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -57,12 +59,14 @@
     --surface-2: oklch(0.225 0.016 260);
     --surface-3: oklch(0.27 0.018 260);
     --foreground: oklch(0.96 0.005 260);
-    --muted-foreground: oklch(0.72 0.02 260);
+    /* Slightly brighter muted text for ~4.5:1 on surface-1/background. */
+    --muted-foreground: oklch(0.78 0.02 260);
     --border: oklch(1 0 0 / 0.08);
     --border-strong: oklch(1 0 0 / 0.16);
-    --primary: oklch(0.8 0.13 205);
-    --primary-foreground: oklch(0.18 0.02 220);
-    --ring: oklch(0.8 0.13 205);
+    /* Instrument amber — selection/brand; not cyan-on-dark AI default. */
+    --primary: oklch(0.82 0.14 85);
+    --primary-foreground: oklch(0.2 0.04 85);
+    --ring: oklch(0.82 0.14 85);
     --sev-critical: oklch(0.66 0.22 25);
     --sev-critical-bg: oklch(0.66 0.22 25 / 0.14);
     --sev-critical-solid: oklch(0.55 0.2 27);
@@ -94,14 +98,18 @@
   }
 
   body {
-    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    font-family: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
     background-color: var(--background);
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
+    touch-action: manipulation;
   }
 
   html {
     scroll-behavior: smooth;
+    /* Keep focused controls clear of sticky topbar + mobile tab bar. */
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: 5.5rem;
   }
 
   table {
@@ -115,10 +123,12 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+    scroll-margin-top: 4.5rem;
+    scroll-margin-bottom: 5.5rem;
   }
 
   ::selection {
-    background: oklch(0.8 0.13 205 / 0.35);
+    background: oklch(0.82 0.14 85 / 0.35);
   }
 }
 
@@ -252,7 +262,11 @@
   animation: pop-in 140ms var(--ease-out-expo);
 }
 
-/* Site Twin 2D map pings */
+/*
+ * Signature move (Operate): Site Twin map pings only.
+ * Functional motion kept: dialog/popover enter, scan-line while detecting,
+ * loader spinners. Do not add ambient page pulses or decorative halos.
+ */
 @keyframes site-ping {
   0% { transform: scale(0.6); opacity: 0.8; }
   100% { transform: scale(3.2); opacity: 0; }

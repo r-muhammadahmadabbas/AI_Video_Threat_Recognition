@@ -14,7 +14,9 @@ whole view is the zone, while zone entry is trivially true.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
+from threading import Lock
 from typing import TYPE_CHECKING
 
 import cv2
@@ -23,17 +25,13 @@ from workers.cv_worker.analyzer import AnalyzerConfig, FrameAnalyzer
 from workers.cv_worker.enrichment import apply_enrichment
 from workers.cv_worker.rules.base import Zone
 from workers.cv_worker.rules.config import (
-    CrowdAnomalyConfig,
     FightConfig,
-    LoiterConfig,
     PersonDownConfig,
     WeaponConfig,
 )
-from workers.cv_worker.rules.crowd import CrowdMotionRule
 from workers.cv_worker.rules.engine import RuleEngine
 from workers.cv_worker.rules.fight import FightScoreSmoother
 from workers.cv_worker.rules.geometry import Polygon
-from workers.cv_worker.rules.loitering import LoiterRule
 from workers.cv_worker.rules.person_down import PersonDownRule
 from workers.cv_worker.rules.weapon import WeaponRule
 from workers.cv_worker.tracker import ByteTrackTracker
@@ -87,16 +85,8 @@ def _full_frame_zone() -> Zone:
 
 
 def _upload_rules(zone_id: str) -> list[BehaviorRule]:
-    """Every behavioural rule, with the same defaults live cameras use."""
+    """Active upload rules (loitering / crowd parked until re-enabled)."""
     return [
-        LoiterRule(
-            rule_id="loitering",
-            rule_name="Loitering",
-            zone_id=zone_id,
-            zone_name="Full frame",
-            severity="low",
-            config=LoiterConfig(),
-        ),
         PersonDownRule(
             rule_id="person_down",
             rule_name="Person down",
@@ -113,14 +103,6 @@ def _upload_rules(zone_id: str) -> list[BehaviorRule]:
             severity="high",
             config=WeaponConfig(),
         ),
-        CrowdMotionRule(
-            rule_id="crowd_anomaly",
-            rule_name="Crowd anomaly",
-            zone_id=zone_id,
-            zone_name="Full frame",
-            severity="medium",
-            config=CrowdAnomalyConfig(),
-        ),
     ]
 
 
@@ -136,7 +118,10 @@ class DetectionPipeline:
         tracker: Tracker | None = None,
         weapon_enabled: bool = True,
         weapon_confidence: float | None = None,
+        weapon_model_path: str | None = None,
         violence_enabled: bool = True,
+        violence_confidence: float | None = None,
+        violence_model_path: str | None = None,
         pose_enabled: bool = True,
         fall_enabled: bool = True,
     ) -> None:
@@ -158,20 +143,25 @@ class DetectionPipeline:
         weapon_conf = (
             confidence if weapon_confidence is None else weapon_confidence
         )
-        self._analyzer = analyzer or FrameAnalyzer(
-            AnalyzerConfig(
-                person_confidence=confidence,
-                weapon_enabled=weapon_enabled,
-                weapon_confidence=weapon_conf,
-                weapon_interval=6,
-                pose_enabled=pose_enabled,
-                pose_interval=6,
-                fall_enabled=fall_enabled,
-                fall_confidence=FALL_CONFIDENCE,
-                violence_enabled=violence_enabled,
-                violence_interval=2,
-            )
-        )
+        analyzer_kwargs: dict = {
+            "person_confidence": confidence,
+            "weapon_enabled": weapon_enabled,
+            "weapon_confidence": weapon_conf,
+            "weapon_interval": 6,
+            "pose_enabled": pose_enabled,
+            "pose_interval": 6,
+            "fall_enabled": fall_enabled,
+            "fall_confidence": FALL_CONFIDENCE,
+            "violence_enabled": violence_enabled,
+            "violence_interval": 2,
+        }
+        if weapon_model_path:
+            analyzer_kwargs["weapon_model_path"] = weapon_model_path
+        if violence_confidence is not None:
+            analyzer_kwargs["violence_confidence"] = violence_confidence
+        if violence_model_path:
+            analyzer_kwargs["violence_model_path"] = violence_model_path
+        self._analyzer = analyzer or FrameAnalyzer(AnalyzerConfig(**analyzer_kwargs))
         self._tracker = tracker or ByteTrackTracker(frame_rate=frame_rate)
         self._zone = _full_frame_zone()
         self._person_down_config = PersonDownConfig()
@@ -186,6 +176,24 @@ class DetectionPipeline:
         self._last_fall_evidence_at: float | None = None
         self._last_strong_fall_at: float | None = None
         self.events: list[RuleEvent] = []
+        self._session_lock = Lock()
+
+    @contextmanager
+    def exclusive_session(self, *, frame_rate: float | None = None):
+        """Run one clip without another request resetting this pipeline.
+
+        Models stay loaded on this instance. Tracker, rules, and violence
+        state are cleared for the caller and held until the clip finishes.
+        """
+        with self._session_lock:
+            self.reset_session()
+            if frame_rate is not None:
+                self.set_frame_rate(frame_rate)
+            yield self
+
+    def set_frame_rate(self, frame_rate: float) -> None:
+        """Point ByteTrack at the rate of frames it will actually receive."""
+        self._tracker = ByteTrackTracker(frame_rate=max(frame_rate, 1e-3))
 
     def reset_session(self) -> None:
         """Clear per-video state so one pipeline instance can be reused safely."""
@@ -275,6 +283,8 @@ class DetectionPipeline:
                             details={
                                 "event": "violence_detected",
                                 "source": "violence_model",
+                                "profile": "upload",
+                                "live_rule": "fight",
                                 "consecutive_frames": self._violence_streak,
                                 "positive_hits": (
                                     self._violence_evidence.positive_hits
@@ -333,11 +343,9 @@ class DetectionPipeline:
         rows: list[dict] = []
 
         for track in snapshot.tracked:
-            fall = (
-                track.fall_detected
-                or track.aspect_ratio
-                >= self._person_down_config.aspect_ratio_threshold
-            )
+            # Overlay "fall" only from fall/pose enrichment — not bare aspect
+            # ratio (dogs and other wide non-person FPs look "fallen").
+            fall = bool(track.fall_detected)
             rows.append(
                 {
                     "timestamp": round(timestamp, 2),

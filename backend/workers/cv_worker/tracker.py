@@ -33,6 +33,11 @@ class TrackedObject:
     # knowing which detector produced them.
     weapon_detected: bool = False
     weapon_confidence: float = 0.0
+    #: True when the weapon model ran for this frame. Rules must not treat a
+    #: skipped frame as "weapon gone" or the dwell clock resets every gap.
+    #: Defaults to True so callers that set ``weapon_detected`` directly are
+    #: treated as an evaluated frame.
+    weapon_checked: bool = True
     fall_detected: bool = False
     fall_confidence: float = 0.0
     #: True when a pose skeleton was associated with this track on this frame,

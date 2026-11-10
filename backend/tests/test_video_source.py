@@ -87,6 +87,8 @@ class TestMP4VideoSource:
         f1 = src.read()
         f2 = src.read()
         assert f2.timestamp >= f1.timestamp
+        assert f1.media_time == 0.0
+        assert f2.media_time == pytest.approx(1.0 / 30.0)
         assert f2.frame_number == f1.frame_number + 1
         src.release()
 

@@ -21,6 +21,38 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+let refreshPromise: Promise<string> | null = null;
+
+async function refreshAccessToken(): Promise<string> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const refreshToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("refresh_token")
+          : null;
+      if (!refreshToken) {
+        throw new Error("No refresh token");
+      }
+      // Backend expects refresh_token as a query parameter, not JSON body.
+      const response = await axios.post(
+        `${API_BASE}/auth/refresh`,
+        null,
+        {
+          params: { refresh_token: refreshToken },
+          headers: { "ngrok-skip-browser-warning": "true" },
+        },
+      );
+      const accessToken = response.data.access_token as string;
+      localStorage.setItem("access_token", accessToken);
+      localStorage.setItem("refresh_token", response.data.refresh_token);
+      return accessToken;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+}
+
 http.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -29,31 +61,22 @@ http.interceptors.response.use(
       error.response?.status === 401 &&
       originalRequest &&
       !originalRequest._retry &&
-      !originalRequest.url?.includes("/auth/login")
+      !originalRequest.url?.includes("/auth/login") &&
+      !originalRequest.url?.includes("/auth/refresh")
     ) {
       originalRequest._retry = true;
-      const refreshToken =
-        typeof window !== "undefined"
-          ? localStorage.getItem("refresh_token")
-          : null;
-      if (refreshToken) {
-        try {
-          const response = await axios.post(`${API_BASE}/auth/refresh`, {
-            refresh_token: refreshToken,
-          });
-          localStorage.setItem("access_token", response.data.access_token);
-          localStorage.setItem("refresh_token", response.data.refresh_token);
-          originalRequest.headers.Authorization = `Bearer ${response.data.access_token}`;
-          return http(originalRequest);
-        } catch {
-          localStorage.removeItem("access_token");
-          localStorage.removeItem("refresh_token");
-          if (typeof window !== "undefined") {
-            window.location.href = new URL(
-              "/login",
-              window.location.origin,
-            ).toString();
-          }
+      try {
+        const accessToken = await refreshAccessToken();
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        return http(originalRequest);
+      } catch {
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        if (typeof window !== "undefined") {
+          window.location.href = new URL(
+            "/login",
+            window.location.origin,
+          ).toString();
         }
       }
     }
@@ -82,6 +105,15 @@ export function websocketUrl(path: string, params: Record<string, string>) {
     url.searchParams.set(key, value);
   }
   return url.toString();
+}
+
+/** Refresh once and return the new access token, or null if refresh failed. */
+export async function tryRefreshAccessToken(): Promise<string | null> {
+  try {
+    return await refreshAccessToken();
+  } catch {
+    return null;
+  }
 }
 
 export const api = {

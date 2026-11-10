@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Radio, TriangleAlert, Wifi, WifiOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { websocketUrl } from "@/lib/api";
+import { tryRefreshAccessToken, websocketUrl } from "@/lib/api";
 import { drawDetectionOverlay } from "@/lib/overlay";
 import type {
   LiveIncidentMessage,
@@ -28,10 +28,17 @@ export function LiveViewer({ session, onIncident }: LiveViewerProps) {
   const [tracked, setTracked] = useState(0);
   const [activeDown, setActiveDown] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconnectToken, setReconnectToken] = useState(0);
+  const authRetryRef = useRef(false);
 
   useEffect(() => {
     onIncidentRef.current = onIncident;
   }, [onIncident]);
+
+  useEffect(() => {
+    authRetryRef.current = false;
+    setReconnectToken(0);
+  }, [session.id]);
 
   useEffect(() => {
     const token =
@@ -105,7 +112,10 @@ export function LiveViewer({ session, onIncident }: LiveViewerProps) {
     };
 
     ws.onopen = () => {
-      if (!disposed) setConnected(true);
+      if (!disposed) {
+        setConnected(true);
+        setError(null);
+      }
     };
 
     ws.onmessage = (event) => {
@@ -113,7 +123,9 @@ export function LiveViewer({ session, onIncident }: LiveViewerProps) {
       if (typeof event.data === "string") {
         try {
           const message = JSON.parse(event.data) as
-            LiveMetadata | LiveStatusMessage | LiveIncidentMessage;
+            | LiveMetadata
+            | LiveStatusMessage
+            | LiveIncidentMessage;
           if (message.type === "status") {
             setStatus(message.status);
             if (message.status === "stopped") setActiveDown(false);
@@ -145,7 +157,20 @@ export function LiveViewer({ session, onIncident }: LiveViewerProps) {
       if (disposed) return;
       setConnected(false);
       if (event.code === 4401) {
-        setError("Your session expired. Sign in again.");
+        void (async () => {
+          if (authRetryRef.current) {
+            setError("Your session expired. Sign in again.");
+            return;
+          }
+          authRetryRef.current = true;
+          const next = await tryRefreshAccessToken();
+          if (disposed) return;
+          if (next) {
+            setReconnectToken((value) => value + 1);
+            return;
+          }
+          setError("Your session expired. Sign in again.");
+        })();
       } else if (event.code === 4404) {
         setError("This live session is no longer available.");
       }
@@ -155,7 +180,7 @@ export function LiveViewer({ session, onIncident }: LiveViewerProps) {
       disposed = true;
       ws.close();
     };
-  }, [session.id]);
+  }, [session.id, reconnectToken]);
 
   const live = status === "live";
   const statusLabel =

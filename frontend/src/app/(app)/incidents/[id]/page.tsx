@@ -177,11 +177,39 @@ export default function IncidentDetailPage() {
   }
 
   if (error && !incident) {
-    return <ErrorState message={error} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Button asChild variant="ghost" size="sm" className="w-fit gap-1.5">
+          <Link href="/incidents">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to incidents
+          </Link>
+        </Button>
+        <ErrorState message={error} onRetry={refetch} />
+      </div>
+    );
   }
 
   if (!incident) {
-    return <EmptyState title="Incident not found" />;
+    return (
+      <div className="flex flex-col gap-4">
+        <Button asChild variant="ghost" size="sm" className="w-fit gap-1.5">
+          <Link href="/incidents">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to incidents
+          </Link>
+        </Button>
+        <EmptyState
+          title="Incident not found"
+          description="It may have been removed or the link is invalid."
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link href="/incidents">Browse incidents</Link>
+            </Button>
+          }
+        />
+      </div>
+    );
   }
 
   const canAct =
@@ -337,9 +365,7 @@ export default function IncidentDetailPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
-              Evidence
-            </CardTitle>
+            <CardTitle className="text-base font-semibold">Evidence</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             {!evidence || evidence.items.length === 0 ? (
@@ -359,15 +385,13 @@ export default function IncidentDetailPage() {
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
-                Details
-              </CardTitle>
+              <CardTitle className="text-base font-semibold">Details</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                 {details.map((detail) => (
                   <div key={detail.label}>
-                    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {detail.label}
                     </p>
                     <div className="mt-1 text-sm">{detail.value}</div>
@@ -377,7 +401,7 @@ export default function IncidentDetailPage() {
 
               {incident.verified_at && (
                 <div className="border-t border-border pt-3">
-                  <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {incident.status === "verified" ? "Verified" : "Dismissed"}{" "}
                     by
                   </p>
@@ -394,7 +418,7 @@ export default function IncidentDetailPage() {
             Object.keys(incident.metadata_json).length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-sm uppercase tracking-wider text-muted-foreground">
+                  <CardTitle className="flex items-center gap-2 text-base font-semibold">
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                     Metadata
                   </CardTitle>

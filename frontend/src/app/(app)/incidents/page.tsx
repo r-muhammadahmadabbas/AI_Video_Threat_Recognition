@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -15,7 +15,12 @@ import { api } from "@/lib/api";
 import { IncidentListResponse } from "@/types";
 import { useFetch } from "@/hooks/use-fetch";
 import { SeverityBadge, StatusBadge } from "@/components/status-badges";
-import { EmptyState, ErrorState } from "@/components/empty-state";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { classInfo, eventInfo, ruleLabel, severityInfo } from "@/lib/labels";
 import { timeAgo } from "@/lib/time";
 import { Button } from "@/components/ui/button";
@@ -54,6 +59,7 @@ function IncidentsContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const rawPage = Number(searchParams.get("page") ?? "1");
   const page =
@@ -104,6 +110,27 @@ function IncidentsContent() {
     return () => clearInterval(interval);
   }, [refetch]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const totalPages = useMemo(
     () => (data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1),
     [data],
@@ -111,27 +138,29 @@ function IncidentsContent() {
 
   const hasFilters = severity !== "" || status !== "" || search !== "";
 
+  const openIncident = (id: number) => {
+    router.push(`/incidents/${id}`);
+  };
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Incidents</h1>
-          <p className="text-sm text-muted-foreground">
-            Review and manage security incidents
-          </p>
-        </div>
-        {hasFilters && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 text-muted-foreground"
-            onClick={() => router.replace(pathname, { scroll: false })}
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Clear filters
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Incidents"
+        description="Review and manage security incidents · press / to filter"
+        actions={
+          hasFilters ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-muted-foreground"
+              onClick={() => router.replace(pathname, { scroll: false })}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Clear filters
+            </Button>
+          ) : null
+        }
+      />
 
       <Card>
         <CardContent className="flex flex-col gap-4 p-4 md:p-5">
@@ -142,6 +171,8 @@ function IncidentsContent() {
                 aria-hidden="true"
               />
               <Input
+                ref={searchRef}
+                id="incident-filter-q"
                 placeholder="Filter by event type…"
                 aria-label="Filter by event type"
                 value={search}
@@ -158,7 +189,7 @@ function IncidentsContent() {
               }
             >
               <SelectTrigger
-                className="w-full sm:w-44"
+                className="h-11 w-full sm:w-44"
                 aria-label="Filter by status"
               >
                 <SelectValue placeholder="All statuses" />
@@ -182,7 +213,7 @@ function IncidentsContent() {
                 aria-pressed={severity === ""}
                 onClick={() => updateParams({ severity: null })}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  "min-h-9 cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   severity === ""
                     ? "border-primary/50 bg-primary/15 text-primary"
                     : "border-border-strong bg-surface-2 text-muted-foreground hover:text-foreground",
@@ -197,7 +228,7 @@ function IncidentsContent() {
                   aria-pressed={severity === item}
                   onClick={() => updateParams({ severity: item })}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    "min-h-9 cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     severity === item
                       ? "border-primary/50 bg-primary/15 text-primary"
                       : "border-border-strong bg-surface-2 text-muted-foreground hover:text-foreground",
@@ -209,19 +240,30 @@ function IncidentsContent() {
             </div>
           </div>
 
-          {error && <ErrorState message={error} />}
+          {error ? <ErrorState message={error} onRetry={refetch} /> : null}
 
           {loading && !data ? (
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <Skeleton key={index} className="h-12" />
-              ))}
-            </div>
+            <LoadingBlock rows={6} />
           ) : !data || data.items.length === 0 ? (
             <EmptyState
-              title="No incidents found"
-              description="Detected threats appear here for operator review."
+              title={hasFilters ? "No matching incidents" : "No incidents found"}
+              description={
+                hasFilters
+                  ? "Try clearing filters or widening the search."
+                  : "Detected threats appear here for operator review."
+              }
               icon={AlertTriangle}
+              action={
+                hasFilters ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => router.replace(pathname, { scroll: false })}
+                  >
+                    Clear filters
+                  </Button>
+                ) : null
+              }
             />
           ) : (
             <div className="max-h-[65vh] overflow-auto rounded-lg border border-border">
@@ -244,7 +286,19 @@ function IncidentsContent() {
                     const EventIcon = eventInfo(incident.event_type).icon;
                     const threat = classInfo(incident.event_type).threat;
                     return (
-                      <TableRow key={incident.id}>
+                      <TableRow
+                        key={incident.id}
+                        tabIndex={0}
+                        className="cursor-pointer"
+                        onClick={() => openIncident(incident.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            openIncident(incident.id);
+                          }
+                        }}
+                        aria-label={`Open incident ${incident.id}, ${ruleLabel(incident.event_type)}`}
+                      >
                         <TableCell className="whitespace-nowrap">
                           <span
                             className="text-sm"
@@ -284,7 +338,16 @@ function IncidentsContent() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            <div className="h-1 w-16 overflow-hidden rounded-full bg-surface-3">
+                            <div
+                              className="h-1 w-16 overflow-hidden rounded-full bg-surface-3"
+                              role="meter"
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                              aria-valuenow={Math.round(
+                                incident.confidence * 100,
+                              )}
+                              aria-label="Confidence"
+                            >
                               <div
                                 className="h-full rounded-full bg-primary"
                                 style={{
@@ -303,7 +366,12 @@ function IncidentsContent() {
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button asChild variant="outline" size="sm">
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            onClick={(event) => event.stopPropagation()}
+                          >
                             <Link
                               href={`/incidents/${incident.id}`}
                               aria-label={`View incident ${incident.id}`}
@@ -322,7 +390,7 @@ function IncidentsContent() {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs text-muted-foreground" aria-live="polite">
               {data && data.total > 0
                 ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, data.total)} of ${data.total}`
                 : "0 incidents"}
@@ -362,12 +430,10 @@ export default function IncidentsPage() {
     <Suspense
       fallback={
         <div className="flex flex-col gap-5">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Incidents</h1>
-            <p className="text-sm text-muted-foreground">
-              Review and manage security incidents
-            </p>
-          </div>
+          <PageHeader
+            title="Incidents"
+            description="Review and manage security incidents"
+          />
           <Skeleton className="h-96" />
         </div>
       }

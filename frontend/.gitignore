@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# taste-skill / impeccable local scan artifacts
+.taste-skill/
+detect-*.json
+detect-err.txt
+detect-out.json

@@ -57,6 +57,12 @@ _RULE_TYPES: dict[str, tuple[Any, Any]] = {
     "crowd_anomaly": (CrowdAnomalyConfig, CrowdMotionRule),
 }
 
+#: Kept in code + `_RULE_TYPES`, but not loaded into live/upload runtimes until
+#: we deliberately turn them back on. Modules under ``rules/`` stay intact.
+TEMPORARILY_DISABLED_RULE_TYPES: frozenset[str] = frozenset(
+    {"loitering", "crowd_anomaly"}
+)
+
 
 @dataclass(frozen=True)
 class CameraRuntimeConfig:
@@ -151,6 +157,13 @@ def _rule_kwargs(row: Any, zone: Zone) -> dict[str, Any]:
 
 def _build_rule(row: Any, zone: Zone) -> BehaviorRule | None:
     rule_type = getattr(row.rule_type, "value", str(row.rule_type))
+    if rule_type in TEMPORARILY_DISABLED_RULE_TYPES:
+        logger.info(
+            "Skipping temporarily disabled rule type",
+            rule_type=rule_type,
+            rule_id=getattr(row, "id", None),
+        )
+        return None
     spec = _RULE_TYPES.get(rule_type)
     if spec is None:
         logger.warning("Skipping rule type the worker cannot run", rule_type=rule_type)

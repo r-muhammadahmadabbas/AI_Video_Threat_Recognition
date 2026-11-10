@@ -33,7 +33,7 @@ const DialogContent = React.forwardRef<
       ref={ref}
       data-slot="dialog-content"
       className={cn(
-        "glass fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border-strong p-6 shadow-2xl outline-none sm:max-w-lg",
+        "fixed left-1/2 top-1/2 z-50 grid w-full max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border-strong bg-surface-1 p-6 shadow-lg shadow-black/30 outline-none sm:max-w-lg",
         "max-h-[90vh] overflow-y-auto",
         className,
       )}

@@ -24,9 +24,29 @@ export function AnalysisReport({
   const [selected, setSelected] = useState<number | null>(null);
 
   const threats = result.detections.filter((d) => d.is_threat);
-  const weaponThreats = result.detections.filter(
-    (d) => d.weapon || classInfo(d.class_name).category === "Weapon",
-  );
+  // One row per second (keep strongest hit) — raw frame dumps spam the list
+  // when flip-TTA or multi-frame sampling repeats the same gun.
+  const weaponThreats = useMemo(() => {
+    const bestBySecond = new Map<
+      string,
+      (typeof result.detections)[number]
+    >();
+    for (const detection of result.detections) {
+      const isWeapon =
+        detection.weapon ||
+        classInfo(detection.class_name).category === "Weapon";
+      if (!isWeapon) continue;
+      const second = detection.timestamp.toFixed(1);
+      const key = `${detection.class_name}|${second}`;
+      const existing = bestBySecond.get(key);
+      if (!existing || detection.confidence > existing.confidence) {
+        bestBySecond.set(key, detection);
+      }
+    }
+    return [...bestBySecond.values()].sort(
+      (a, b) => a.timestamp - b.timestamp,
+    );
+  }, [result.detections]);
 
   const findings = useMemo(() => {
     const map = new Map<

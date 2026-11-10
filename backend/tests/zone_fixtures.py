@@ -23,6 +23,7 @@ def make_track(
     class_id: int = 0,
     weapon_detected: bool = False,
     weapon_confidence: float = 0.0,
+    weapon_checked: bool = True,
     fall_detected: bool = False,
     violence_detected: bool = False,
 ) -> TrackedObject:
@@ -38,6 +39,7 @@ def make_track(
         frames_seen=1,
         weapon_detected=weapon_detected,
         weapon_confidence=weapon_confidence,
+        weapon_checked=weapon_checked,
         fall_detected=fall_detected,
         violence_detected=violence_detected,
     )

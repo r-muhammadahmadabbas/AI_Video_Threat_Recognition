@@ -29,6 +29,9 @@ class Frame:
     timestamp: float
     frame_number: int
     source_id: str
+    #: Seconds from the start of a file. Live frames leave this unset and
+    #: rules use ``timestamp`` (wall clock) instead.
+    media_time: float | None = None
 
 
 class SourceState(enum.StrEnum):
@@ -199,11 +202,13 @@ class MP4VideoSource(VideoSource):
                 return self._handle_read_failure()
 
         self._frame_number += 1
+        fps = self.get_fps() or 25.0
         return Frame(
             data=frame,
             timestamp=time.time(),
             frame_number=self._frame_number,
             source_id=self._source_id,
+            media_time=(self._frame_number - 1) / fps,
         )
 
     def is_opened(self) -> bool:

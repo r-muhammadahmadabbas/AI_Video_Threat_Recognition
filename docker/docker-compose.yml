@@ -39,6 +39,8 @@ services:
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
+      # Force Postgres even though ENVIRONMENT=development would otherwise pick SQLite.
+      - USE_SQLITE=false
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USERNAME=postgres
@@ -48,6 +50,8 @@ services:
       - REDIS_PORT=6379
       - AUTH_SECRET_KEY=dev-secret-change-in-production-min-32-chars
       - MODEL_WEIGHTS_DIR=/models
+      - MODEL_WEAPON_MODEL_PATH=/models/model/weapon-opensource-yolov8n.pt
+      - MODEL_VIOLENCE_MODEL_PATH=/models/violence/violence-opensource-yolov8s.pt
       - VIDEO_MEDIA_DIR=/media
       - LOG_LEVEL=INFO
       - LOG_FORMAT=console
@@ -63,6 +67,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   cv-worker:
@@ -73,6 +89,7 @@ services:
     environment:
       - ENVIRONMENT=development
       - DEBUG=true
+      - USE_SQLITE=false
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_USERNAME=postgres
@@ -81,6 +98,8 @@ services:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - MODEL_WEIGHTS_DIR=/models
+      - MODEL_WEAPON_MODEL_PATH=/models/model/weapon-opensource-yolov8n.pt
+      - MODEL_VIOLENCE_MODEL_PATH=/models/violence/violence-opensource-yolov8s.pt
       - MODEL_DETECTOR_NAME=yolo26n
       - MODEL_INFERENCE_DEVICE=cpu
       - MODEL_INFERENCE_TARGET_FPS=5
@@ -101,34 +120,7 @@ services:
           cpus: "2"
           memory: 2G
 
-  evidence-worker:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.evidence-worker
-    container_name: threat-recognition-evidence-worker
-    environment:
-      - ENVIRONMENT=development
-      - DEBUG=true
-      - DB_HOST=postgres
-      - DB_PORT=5432
-      - DB_USERNAME=postgres
-      - DB_PASSWORD=postgres
-      - DB_NAME=threat_recognition
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - VIDEO_MEDIA_DIR=/media
-      - VIDEO_CLIP_PRE_SECONDS=5
-      - VIDEO_CLIP_POST_SECONDS=5
-      - VIDEO_CLIP_MAX_DURATION=30
-      - LOG_LEVEL=INFO
-    volumes:
-      - ../backend:/app
-      - ../media:/media
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+  # evidence-worker omitted: workers.evidence_worker is not in the tree yet.
 
   frontend:
     build:
@@ -136,14 +128,16 @@ services:
       dockerfile: docker/Dockerfile.frontend
     container_name: threat-recognition-frontend
     ports:
-      - "5173:5173"
+      - "3000:3000"
     volumes:
       - ../frontend:/app
       - /app/node_modules
+      - /app/.next
     environment:
-      - VITE_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
 volumes:
   postgres_data:

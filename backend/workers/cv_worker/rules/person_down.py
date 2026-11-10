@@ -101,9 +101,9 @@ class _FrameEvidence:
 
     @property
     def is_down(self) -> bool:
-        return self.strong or (
-            self.geometry_evidence and not self.pose_upright_recent
-        )
+        # Aspect-ratio alone flags dogs, bags, bikes, and crouches as "fallen".
+        # Require fall-model or pose evidence; geometry stays diagnostic only.
+        return self.strong
 
 
 @dataclass

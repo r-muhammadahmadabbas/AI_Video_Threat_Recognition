@@ -14,6 +14,7 @@ import { DetectionResponse } from "@/types";
 import { cn } from "@/lib/utils";
 import { AnalysisReport } from "@/components/detection/AnalysisReport";
 import { ErrorState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -138,9 +139,10 @@ function UploadPanel({ kind }: { kind: "video" | "image" }) {
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 shrink-0"
+            className="shrink-0"
             onClick={() => handleSelect(null)}
             aria-label="Remove selected file"
+            disabled={loading}
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
@@ -148,27 +150,39 @@ function UploadPanel({ kind }: { kind: "video" | "image" }) {
       )}
 
       {file && previewUrl && (
-        <div className="relative overflow-hidden rounded-xl border border-border bg-black">
-          {loading && (
-            <div
-              className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
-              aria-hidden="true"
-            >
-              <div className="scan-line h-16 w-full bg-gradient-to-b from-transparent via-primary/30 to-transparent">
-                <div className="absolute inset-x-0 top-1/2 h-px bg-primary shadow-[0_0_18px_2px_var(--primary)]" />
+        <div
+          className="flex justify-center overflow-hidden rounded-xl border border-border bg-neutral-950"
+          aria-busy={loading}
+        >
+          <div className="relative max-w-full" style={{ maxWidth: "960px" }}>
+            {loading && (
+              <div
+                className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+                aria-hidden="true"
+              >
+                <div className="scan-line h-16 w-full bg-gradient-to-b from-transparent via-primary/25 to-transparent">
+                  <div className="absolute inset-x-0 top-1/2 h-px bg-primary" />
+                </div>
               </div>
-            </div>
-          )}
-          {isVideo ? (
-            <video src={previewUrl} controls className="max-h-[420px] w-full" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={previewUrl}
-              alt="Upload preview"
-              className="max-h-[420px] w-full object-contain"
-            />
-          )}
+            )}
+            {isVideo ? (
+              <video
+                src={previewUrl}
+                controls
+                playsInline
+                className="block h-auto max-w-full"
+                style={{ maxHeight: "min(70vh, 560px)" }}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={previewUrl}
+                alt="Upload preview"
+                className="block h-auto max-w-full object-contain"
+                style={{ maxHeight: "min(70vh, 560px)" }}
+              />
+            )}
+          </div>
         </div>
       )}
 
@@ -176,6 +190,7 @@ function UploadPanel({ kind }: { kind: "video" | "image" }) {
         onClick={handleAnalyze}
         disabled={!file || loading}
         className="w-full gap-2 sm:w-auto"
+        aria-busy={loading}
       >
         {loading ? (
           <>
@@ -190,11 +205,23 @@ function UploadPanel({ kind }: { kind: "video" | "image" }) {
         )}
       </Button>
 
-      {error && <ErrorState message={error} />}
+      <div className="sr-only" role="status" aria-live="polite">
+        {loading
+          ? "Analysis in progress"
+          : error
+            ? error
+            : result
+              ? "Analysis complete"
+              : ""}
+      </div>
+
+      {error ? (
+        <ErrorState message={error} onRetry={handleAnalyze} />
+      ) : null}
 
       {result && (
         <div className="flex flex-col gap-3">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          <h2 className="text-base font-semibold">
             Analysis report
           </h2>
           <AnalysisReport
@@ -226,14 +253,10 @@ export default function DetectPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">
-          Threat detection
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Upload recorded footage for rule-based threat analysis
-        </p>
-      </div>
+      <PageHeader
+        title="Threat detection"
+        description="Upload recorded footage for rule-based threat analysis"
+      />
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
         <TabsList className="w-full max-w-xl">

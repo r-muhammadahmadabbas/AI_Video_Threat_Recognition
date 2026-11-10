@@ -6,11 +6,11 @@ import {
   ExternalLink,
   Loader2,
   Play,
-  Radio,
   Square,
   TriangleAlert,
 } from "lucide-react";
 import { ErrorState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { LiveQrCard } from "@/components/live-qr-card";
 import { LiveViewer } from "@/components/live/live-viewer";
 import { Badge } from "@/components/ui/badge";
@@ -96,14 +96,15 @@ export default function LivePage() {
   const endSession = async () => {
     if (!session) return;
     setEnding(true);
+    setError(null);
     try {
       await api.stopLiveSession(session.id);
-    } catch (err) {
-      setError(apiErrorMessage(err, "Could not stop the live session"));
-    } finally {
       sessionStorage.removeItem(SESSION_KEY);
       setSession(null);
       setIncidents([]);
+    } catch (err) {
+      setError(apiErrorMessage(err, "Could not stop the live session"));
+    } finally {
       setEnding(false);
     }
   };
@@ -114,44 +115,53 @@ export default function LivePage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-            <Radio className="h-5 w-5 text-primary" aria-hidden="true" />
-            Live capture
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Stream from a phone and watch annotated detections as they happen
-          </p>
-        </div>
-        {session ? (
-          <Button variant="destructive" onClick={endSession} disabled={ending}>
-            {ending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Square className="h-4 w-4" />
-            )}
-            End session
-          </Button>
-        ) : (
-          <Button onClick={startSession} disabled={starting}>
-            {starting ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )}
-            Start live session
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Live capture"
+        description="Stream from a phone and watch annotated detections as they happen"
+        actions={
+          session ? (
+            <Button
+              variant="destructive"
+              onClick={endSession}
+              disabled={ending}
+              className="gap-1.5"
+            >
+              {ending ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Square className="h-4 w-4" aria-hidden="true" />
+              )}
+              End session
+            </Button>
+          ) : (
+            <Button
+              onClick={startSession}
+              disabled={starting}
+              className="gap-1.5"
+            >
+              {starting ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Play className="h-4 w-4" aria-hidden="true" />
+              )}
+              Start live session
+            </Button>
+          )
+        }
+      />
 
-      {error && <ErrorState message={error} />}
+      {error ? (
+        <ErrorState
+          message={error}
+          onRetry={session ? endSession : startSession}
+        />
+      ) : null}
 
       {!session ? (
         <>
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+              <CardTitle className="text-base font-semibold">
                 Connect a phone camera
               </CardTitle>
             </CardHeader>
@@ -211,7 +221,7 @@ export default function LivePage() {
             <div className="flex flex-col gap-4">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                  <CardTitle className="text-base font-semibold">
                     Connect a device
                   </CardTitle>
                 </CardHeader>
@@ -222,7 +232,7 @@ export default function LivePage() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+                  <CardTitle className="text-base font-semibold">
                     Session
                   </CardTitle>
                 </CardHeader>
@@ -252,13 +262,16 @@ export default function LivePage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm uppercase tracking-wider text-muted-foreground">
+              <CardTitle className="text-base font-semibold">
                 Live incidents
               </CardTitle>
             </CardHeader>
             <CardContent>
               {incidents.length === 0 ? (
-                <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                <div
+                  className="flex items-start gap-2 text-sm text-muted-foreground"
+                  role="status"
+                >
                   <TriangleAlert
                     className="mt-0.5 h-4 w-4 shrink-0"
                     aria-hidden="true"
@@ -266,7 +279,7 @@ export default function LivePage() {
                   Rule detections will appear here and are saved as incidents.
                 </div>
               ) : (
-                <ul className="flex flex-col gap-2">
+                <ul className="flex flex-col gap-2" aria-live="polite">
                   {incidents.map((incident, index) => (
                     <li
                       key={`${incident.incident_id}-${incident.timestamp}-${index}`}

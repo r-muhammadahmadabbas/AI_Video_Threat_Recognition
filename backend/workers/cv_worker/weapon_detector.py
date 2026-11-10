@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     import numpy as np
 
 
+# Legacy 6-class weapon-yolo26n index map (fallback if names missing).
 WEAPON_CLASSES = {
     0: "firearm",
     1: "melee_weapon",
@@ -34,6 +35,27 @@ WEAPON_CLASSES = {
     3: "purse",
     4: "bill",
     5: "card",
+}
+
+# Normalize open-source YOLO labels (Gun/Knife/…) into product names.
+CLASS_NAME_ALIASES = {
+    "gun": "firearm",
+    "guns": "firearm",
+    "firearm": "firearm",
+    "firearms": "firearm",
+    "pistol": "firearm",
+    "rifle": "firearm",
+    "handgun": "firearm",
+    "shotgun": "firearm",
+    "knife": "melee_weapon",
+    "knives": "melee_weapon",
+    "melee": "melee_weapon",
+    "melee_weapon": "melee_weapon",
+    "smartphone": "smartphone",
+    "phone": "smartphone",
+    "purse": "purse",
+    "bill": "bill",
+    "card": "card",
 }
 
 THREAT_CLASSES = {"firearm", "melee_weapon"}
@@ -47,6 +69,8 @@ CLASS_CONFIDENCE = {
     "bill": 0.45,
     "card": 0.45,
 }
+
+DEFAULT_WEAPON_WEIGHTS = "weapon-opensource-yolov8n.pt"
 
 
 @dataclass
@@ -82,7 +106,10 @@ class WeaponDetector:
     ) -> None:
         if model_path is None:
             model_path = str(
-                Path(__file__).resolve().parents[2] / "models" / "model" / "weapon-yolo26n.pt"
+                Path(__file__).resolve().parents[2]
+                / "models"
+                / "model"
+                / DEFAULT_WEAPON_WEIGHTS
             )
         self.model = YOLO(model_path)
         self.confidence = confidence
@@ -96,10 +123,32 @@ class WeaponDetector:
             self.confidence, min(self._class_thresholds.values(), default=self.confidence)
         )
         self._history: deque[list[WeaponDetection]] = deque(maxlen=temporal_history)
+        self._id_to_class = self._build_id_map(getattr(self.model, "names", None))
 
     def reset(self) -> None:
         """Drop temporal voting history so one instance can serve a new clip."""
         self._history.clear()
+
+    @staticmethod
+    def _build_id_map(names: object) -> dict[int, str]:
+        """Map model class ids → product class names (firearm / melee_weapon / …)."""
+        raw: dict[int, str] = {}
+        if isinstance(names, dict):
+            raw = {int(k): str(v) for k, v in names.items()}
+        elif isinstance(names, (list, tuple)):
+            raw = {i: str(v) for i, v in enumerate(names)}
+        mapped: dict[int, str] = {}
+        for cls_id, label in raw.items():
+            product = CLASS_NAME_ALIASES.get(label.strip().lower())
+            if product is not None:
+                mapped[cls_id] = product
+        # Fall back to legacy index map for any id the alias table missed.
+        for cls_id, product in WEAPON_CLASSES.items():
+            mapped.setdefault(cls_id, product)
+        return mapped
+
+    def _class_name_for(self, cls_id: int) -> str | None:
+        return self._id_to_class.get(cls_id)
 
     def threshold_for(self, class_name: str) -> float:
         """Effective confidence floor for one class: config never lowers it."""
@@ -134,8 +183,8 @@ class WeaponDetector:
                 for box in result.boxes:
                     cls_id = int(box.cls[0])
                     conf = float(box.conf[0])
-                    class_name = WEAPON_CLASSES.get(cls_id, "unknown")
-                    if class_name == "unknown":
+                    class_name = self._class_name_for(cls_id)
+                    if class_name is None:
                         continue
 
                     x1, y1, x2, y2 = box.xyxy[0].tolist()
@@ -156,7 +205,10 @@ class WeaponDetector:
             if detection.confidence >= self.threshold_for(detection.class_name)
         ]
 
-        filtered = self._class_aware_nms(all_dets, iou_threshold=0.5)
+        # Flip-TTA often yields two slightly shifted boxes for one gun; a
+        # strict 0.5 IoU keeps both. Merge more aggressively by overlap *or*
+        # center proximity so the report is one weapon, not a twin pair.
+        filtered = self._class_aware_nms(all_dets, iou_threshold=0.35)
         self._history.append(filtered)
 
         return self._temporal_vote(filtered)
@@ -189,9 +241,9 @@ class WeaponDetector:
 
     @staticmethod
     def _class_aware_nms(
-        detections: list[WeaponDetection], iou_threshold: float = 0.5
+        detections: list[WeaponDetection], iou_threshold: float = 0.35
     ) -> list[WeaponDetection]:
-        """Remove overlapping detections of the same class."""
+        """Remove overlapping / near-duplicate detections of the same class."""
         by_class: dict[str, list[WeaponDetection]] = {}
         for d in detections:
             by_class.setdefault(d.class_name, []).append(d)
@@ -204,10 +256,31 @@ class WeaponDetector:
                 best = remaining.pop(0)
                 kept.append(best)
                 remaining = [
-                    d for d in remaining
-                    if WeaponDetector._iou(best.bbox, d.bbox) < iou_threshold
+                    d
+                    for d in remaining
+                    if not WeaponDetector._same_object(best.bbox, d.bbox, iou_threshold)
                 ]
         return kept
+
+    @staticmethod
+    def _same_object(
+        a: tuple[float, float, float, float],
+        b: tuple[float, float, float, float],
+        iou_threshold: float,
+    ) -> bool:
+        if WeaponDetector._iou(a, b) >= iou_threshold:
+            return True
+        # Flip remapping can leave low IoU but nearly the same center.
+        ax = (a[0] + a[2]) / 2.0
+        ay = (a[1] + a[3]) / 2.0
+        bx = (b[0] + b[2]) / 2.0
+        by = (b[1] + b[3]) / 2.0
+        dist = ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5
+        diag = min(
+            max(a[2] - a[0], a[3] - a[1], 1.0),
+            max(b[2] - b[0], b[3] - b[1], 1.0),
+        )
+        return dist <= 0.45 * diag
 
     @staticmethod
     def _iou(a, b) -> float:

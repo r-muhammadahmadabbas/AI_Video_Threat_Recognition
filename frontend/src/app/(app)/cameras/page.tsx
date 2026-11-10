@@ -6,15 +6,21 @@ import { toast } from "sonner";
 import { api, apiErrorMessage } from "@/lib/api";
 import { Camera, Paginated } from "@/types";
 import { useFetch } from "@/hooks/use-fetch";
-import { EmptyState, ErrorState } from "@/components/empty-state";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { FormField, FormSection } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -35,7 +41,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 
 const SOURCE_TYPES = ["rtsp", "file", "webcam", "onvif"];
 
@@ -96,13 +101,19 @@ export default function CamerasPage() {
     event.preventDefault();
     setSaving(true);
     try {
-      const payload: Record<string, unknown> = { ...form };
-      if (editing && !form.password) delete payload.password;
       if (editing) {
+        const payload: Record<string, unknown> = {
+          name: form.name,
+          source_url: form.source_url,
+          username: form.username || null,
+          inference_enabled: form.inference_enabled,
+          inference_fps: form.inference_fps,
+        };
+        if (form.password) payload.password = form.password;
         await api.updateCamera(editing.id, payload);
         toast.success("Camera updated");
       } else {
-        await api.createCamera(payload);
+        await api.createCamera(form);
         toast.success("Camera created");
       }
       setOpen(false);
@@ -131,34 +142,34 @@ export default function CamerasPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Cameras</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage video sources and inference settings
-          </p>
-        </div>
-        <Button onClick={openCreate} className="gap-1.5">
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add camera
-        </Button>
-      </div>
+      <PageHeader
+        title="Cameras"
+        description="Manage video sources and inference settings"
+        actions={
+          <Button onClick={openCreate} className="gap-1.5">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add camera
+          </Button>
+        }
+      />
 
-      {error && <ErrorState message={error} />}
+      {error ? <ErrorState message={error} onRetry={refetch} /> : null}
 
       <Card>
         <CardContent className="p-5">
           {loading && !data ? (
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-12" />
-              ))}
-            </div>
+            <LoadingBlock rows={4} />
           ) : !data || data.items.length === 0 ? (
             <EmptyState
               title="No cameras configured"
               description="Add your first camera to start zone and rule based monitoring."
               icon={Video}
+              action={
+                <Button onClick={openCreate} size="sm" className="gap-1.5">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add camera
+                </Button>
+              }
             />
           ) : (
             <Table>
@@ -239,77 +250,98 @@ export default function CamerasPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "Edit camera" : "Add camera"}</DialogTitle>
+            <DialogDescription>
+              {editing
+                ? "Update connection details and inference settings."
+                : "Connect an RTSP, file, webcam, or ONVIF source."}
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="camera-name">Name</Label>
-              <Input
-                id="camera-name"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label>Source type</Label>
-              <Select
-                value={form.source_type}
-                onValueChange={(value) =>
-                  setForm({ ...form, source_type: value })
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <FormSection title="Identity">
+              <FormField id="camera-name" label="Name">
+                <Input
+                  id="camera-name"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </FormField>
+            </FormSection>
+
+            <FormSection title="Source">
+              <FormField
+                label="Source type"
+                hint={
+                  editing
+                    ? "Source type cannot be changed after creation."
+                    : undefined
                 }
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SOURCE_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {type.toUpperCase()}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="camera-url">Source URL</Label>
-              <Input
-                id="camera-url"
-                value={form.source_url}
-                onChange={(e) =>
-                  setForm({ ...form, source_url: e.target.value })
-                }
-                placeholder="rtsp://..."
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="camera-user">Username (optional)</Label>
-                <Input
-                  id="camera-user"
-                  value={form.username}
-                  onChange={(e) =>
-                    setForm({ ...form, username: e.target.value })
+                <Select
+                  value={form.source_type}
+                  onValueChange={(value) =>
+                    setForm({ ...form, source_type: value })
                   }
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="camera-pass">Password (optional)</Label>
+                  disabled={!!editing}
+                >
+                  <SelectTrigger aria-label="Source type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SOURCE_TYPES.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {type.toUpperCase()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormField>
+              <FormField id="camera-url" label="Source URL">
                 <Input
+                  id="camera-url"
+                  value={form.source_url}
+                  onChange={(e) =>
+                    setForm({ ...form, source_url: e.target.value })
+                  }
+                  placeholder="rtsp://..."
+                  required
+                />
+              </FormField>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField id="camera-user" label="Username (optional)">
+                  <Input
+                    id="camera-user"
+                    value={form.username}
+                    onChange={(e) =>
+                      setForm({ ...form, username: e.target.value })
+                    }
+                    autoComplete="off"
+                  />
+                </FormField>
+                <FormField
                   id="camera-pass"
-                  type="password"
-                  value={form.password}
-                  onChange={(e) =>
-                    setForm({ ...form, password: e.target.value })
-                  }
-                  placeholder={editing ? "Leave blank to keep" : ""}
-                />
+                  label="Password (optional)"
+                  hint={editing ? "Leave blank to keep the current password." : undefined}
+                >
+                  <Input
+                    id="camera-pass"
+                    type="password"
+                    value={form.password}
+                    onChange={(e) =>
+                      setForm({ ...form, password: e.target.value })
+                    }
+                    placeholder={editing ? "••••••••" : ""}
+                    autoComplete="new-password"
+                  />
+                </FormField>
               </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <label className="flex items-center gap-2 text-sm">
+            </FormSection>
+
+            <FormSection title="Inference">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
                 <input
                   type="checkbox"
+                  className="h-4 w-4 accent-primary"
                   checked={form.inference_enabled}
                   onChange={(e) =>
                     setForm({ ...form, inference_enabled: e.target.checked })
@@ -317,10 +349,7 @@ export default function CamerasPage() {
                 />
                 Inference enabled
               </label>
-              <div className="flex flex-1 items-center gap-2">
-                <Label htmlFor="camera-fps" className="shrink-0">
-                  FPS
-                </Label>
+              <FormField id="camera-fps" label="Target FPS">
                 <Input
                   id="camera-fps"
                   type="number"
@@ -331,8 +360,9 @@ export default function CamerasPage() {
                     setForm({ ...form, inference_fps: Number(e.target.value) })
                   }
                 />
-              </div>
-            </div>
+              </FormField>
+            </FormSection>
+
             <DialogFooter>
               <Button
                 type="button"

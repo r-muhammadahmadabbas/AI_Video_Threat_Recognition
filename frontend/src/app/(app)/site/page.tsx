@@ -222,7 +222,7 @@ export default function SitePage() {
                     <StatusDot online={online} />
                     {online ? "Online" : "Offline"}
                   </span>
-                  <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted-foreground">
                     {selected.source_type}
                   </span>
                   {selected.inference_enabled ? (
@@ -269,7 +269,7 @@ export default function SitePage() {
                 ) : null}
 
                 <div className="flex flex-col gap-2">
-                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <p className="text-sm font-medium text-muted-foreground">
                     Recent incidents
                   </p>
                   {selectedIncidents.length === 0 ? (

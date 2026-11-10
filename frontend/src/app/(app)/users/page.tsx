@@ -7,15 +7,21 @@ import { api, apiErrorMessage } from "@/lib/api";
 import { Paginated, User } from "@/types";
 import { useAuth } from "@/contexts/auth-context";
 import { useFetch } from "@/hooks/use-fetch";
-import { EmptyState, ErrorState } from "@/components/empty-state";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { FormField, FormSection } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -35,7 +41,6 @@ import {
   TableHeaderCell,
   TableRow,
 } from "@/components/ui/table";
-import { Skeleton } from "@/components/ui/skeleton";
 
 const ROLES = ["admin", "operator", "viewer"];
 
@@ -95,13 +100,20 @@ export default function UsersPage() {
     }
     setSaving(true);
     try {
-      const payload: Record<string, unknown> = { ...form };
-      if (editing && !form.password) delete payload.password;
       if (editing) {
-        await api.updateUser(editing.id, payload);
+        await api.updateUser(editing.id, {
+          full_name: form.full_name || null,
+          role: form.role,
+          is_active: form.is_active,
+        });
         toast.success("User updated");
       } else {
-        await api.createUser(payload);
+        await api.createUser({
+          email: form.email,
+          full_name: form.full_name || null,
+          role: form.role,
+          password: form.password,
+        });
         toast.success("User created");
       }
       setOpen(false);
@@ -138,34 +150,34 @@ export default function UsersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Users</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage operator and viewer accounts
-          </p>
-        </div>
-        <Button onClick={openCreate} className="gap-1.5">
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add user
-        </Button>
-      </div>
+      <PageHeader
+        title="Users"
+        description="Manage operator and viewer accounts"
+        actions={
+          <Button onClick={openCreate} className="gap-1.5">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add user
+          </Button>
+        }
+      />
 
-      {error && <ErrorState message={error} />}
+      {error ? <ErrorState message={error} onRetry={refetch} /> : null}
 
       <Card>
         <CardContent className="p-5">
           {loading && !data ? (
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-12" />
-              ))}
-            </div>
+            <LoadingBlock rows={4} />
           ) : !data || data.items.length === 0 ? (
             <EmptyState
               title="No users found"
               description="Create accounts so operators can review incidents."
               icon={Users}
+              action={
+                <Button onClick={openCreate} size="sm" className="gap-1.5">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Add user
+                </Button>
+              }
             />
           ) : (
             <Table>
@@ -246,78 +258,98 @@ export default function UsersPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? "Edit user" : "Add user"}</DialogTitle>
+            <DialogDescription>
+              {editing
+                ? "Update role and account status. Email stays fixed."
+                : "Create an operator or viewer account for the dashboard."}
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="user-email">Email</Label>
-              <Input
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <FormSection title="Account">
+              <FormField
                 id="user-email"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="user-name">Full name</Label>
-              <Input
-                id="user-name"
-                value={form.full_name}
-                onChange={(e) =>
-                  setForm({ ...form, full_name: e.target.value })
+                label="Email"
+                hint={
+                  editing ? "Email cannot be changed after creation." : undefined
                 }
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
-                <Label>Role</Label>
-                <Select
-                  value={form.role}
-                  onValueChange={(value) => setForm({ ...form, role: value })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ROLES.map((role) => (
-                      <SelectItem
-                        key={role}
-                        value={role}
-                        className="capitalize"
-                      >
-                        {role}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="user-password">
-                  Password {editing && "(leave blank to keep)"}
-                </Label>
+              >
                 <Input
-                  id="user-password"
-                  type="password"
-                  value={form.password}
-                  onChange={(e) =>
-                    setForm({ ...form, password: e.target.value })
-                  }
-                  minLength={editing ? undefined : 6}
-                  required={!editing}
+                  id="user-email"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  required
+                  disabled={!!editing}
+                  autoComplete="off"
                 />
+              </FormField>
+              <FormField id="user-name" label="Full name">
+                <Input
+                  id="user-name"
+                  value={form.full_name}
+                  onChange={(e) =>
+                    setForm({ ...form, full_name: e.target.value })
+                  }
+                />
+              </FormField>
+            </FormSection>
+
+            <FormSection title="Access">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label="Role">
+                  <Select
+                    value={form.role}
+                    onValueChange={(value) => setForm({ ...form, role: value })}
+                  >
+                    <SelectTrigger aria-label="Role">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ROLES.map((role) => (
+                        <SelectItem
+                          key={role}
+                          value={role}
+                          className="capitalize"
+                        >
+                          {role}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                {!editing ? (
+                  <FormField
+                    id="user-password"
+                    label="Password"
+                    hint="At least 6 characters."
+                  >
+                    <Input
+                      id="user-password"
+                      type="password"
+                      value={form.password}
+                      onChange={(e) =>
+                        setForm({ ...form, password: e.target.value })
+                      }
+                      minLength={6}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </FormField>
+                ) : null}
               </div>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-primary"
-                checked={form.is_active}
-                onChange={(e) =>
-                  setForm({ ...form, is_active: e.target.checked })
-                }
-              />
-              Active
-            </label>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={form.is_active}
+                  onChange={(e) =>
+                    setForm({ ...form, is_active: e.target.checked })
+                  }
+                />
+                Active
+              </label>
+            </FormSection>
+
             <DialogFooter>
               <Button
                 type="button"

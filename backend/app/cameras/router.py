@@ -43,8 +43,17 @@ class CameraUpdate(BaseModel):
     config_json: dict | None = None
 
 
-class CameraResponse(CameraBase):
+class CameraResponse(BaseModel):
+    """Camera view without the stored RTSP/ONVIF password."""
+
     id: int
+    name: str
+    source_type: CameraSourceType
+    source_url: str
+    username: str | None = None
+    inference_enabled: bool = True
+    inference_fps: float = 5.0
+    config_json: dict = {}
     status: CameraStatus
     fps: float | None
     width: int | None
