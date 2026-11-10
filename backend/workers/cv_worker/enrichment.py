@@ -45,6 +45,7 @@ def apply_enrichment(snapshot: TrackSnapshot, analysis: FrameAnalysis) -> None:
     for track in snapshot.tracked:
         track.weapon_detected = False
         track.weapon_confidence = 0.0
+        track.weapon_checked = analysis.weapons_checked
         track.fall_detected = False
         track.fall_confidence = 0.0
         track.pose_checked = False
@@ -52,7 +53,8 @@ def apply_enrichment(snapshot: TrackSnapshot, analysis: FrameAnalysis) -> None:
         track.violence_detected = False
         track.violence_checked = analysis.violence_checked
 
-        _attach_weapons(track, analysis)
+        if analysis.weapons_checked:
+            _attach_weapons(track, analysis)
         _attach_falls(track, analysis)
         if analysis.violence:
             track.violence_detected = True

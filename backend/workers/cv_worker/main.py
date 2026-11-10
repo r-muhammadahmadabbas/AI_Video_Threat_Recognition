@@ -182,6 +182,15 @@ class CVWorker:
             )
         raise ValueError(f"Unsupported source type: {self._source_type}")
 
+    def _analyzed_fps(self) -> float:
+        """Frame rate ByteTrack and evidence windows should assume."""
+        target = settings.model.inference_target_fps
+        if self._source_type != "file" or self._video_source is None:
+            return target
+        source_fps = self._video_source.get_fps() or target
+        step = max(1, round(source_fps / target)) if target > 0 else 1
+        return source_fps / step
+
     def _build_tracker(self, frame_rate: float) -> Tracker:
         """Build the tracker from settings, rejecting unusable configuration."""
         tracker_type = settings.model.tracker_type
@@ -220,11 +229,14 @@ class CVWorker:
             device=model.inference_device,
             weapon_enabled=model.weapon_detection_enabled or self._enable_weapon,
             weapon_confidence=model.weapon_confidence,
+            weapon_model_path=model.weapon_model_path,
             weapon_interval=6,
             pose_enabled=model.pose_fall_detection_enabled,
             pose_interval=30,
             fall_enabled=model.pose_fall_detection_enabled or self._enable_fall,
             violence_enabled=model.violence_detection_enabled or self._enable_violence,
+            violence_confidence=model.violence_confidence,
+            violence_model_path=model.violence_model_path,
             violence_interval=2,
         )
 
@@ -249,12 +261,9 @@ class CVWorker:
         )
 
         if self._enable_tracking:
-            # The tracker owns per-camera state, so it is created per worker
-            # and seeded with this source's real frame rate.
-            self._tracker = self._build_tracker(
-                self._video_source.get_fps()
-                or settings.model.inference_target_fps
-            )
+            # ByteTrack must be seeded with the rate of frames it receives,
+            # which is the analyzed rate, not the raw camera rate.
+            self._tracker = self._build_tracker(self._analyzed_fps())
 
         self._running = True
         if threading.current_thread() is threading.main_thread():
@@ -364,14 +373,16 @@ class CVWorker:
                 data=frame.data,
             )
             self._rolling_buffer.push(buffered)
-            self._append_to_active_windows(buffered)
-        self._close_windows(frame.frame_number)
-
+            self._append_to_active_windows(buffered, self._processed_frames + 1)
         self._processed_frames += 1
+        self._close_windows(self._processed_frames)
 
         snapshot: TrackSnapshot | None = None
+        rule_time = (
+            frame.media_time if frame.media_time is not None else frame.timestamp
+        )
         if self._tracker is not None:
-            snapshot = self._tracker.update(detections, frame.timestamp)
+            snapshot = self._tracker.update(detections, rule_time)
             if analysis is not None:
                 # Attach the frame's weapon/fall/violence model evidence to the
                 # tracks; the rules below consume those flags.
@@ -439,12 +450,15 @@ class CVWorker:
 
         # Durations accumulate from frame cadence, never wall clock, so that
         # replaying a clip offline reproduces identical dwell times.
+        rule_time = (
+            frame.media_time if frame.media_time is not None else frame.timestamp
+        )
         dt = 0.0
         if self._last_frame_timestamp is not None:
-            dt = max(0.0, frame.timestamp - self._last_frame_timestamp)
-        self._last_frame_timestamp = frame.timestamp
+            dt = max(0.0, rule_time - self._last_frame_timestamp)
+        self._last_frame_timestamp = rule_time
 
-        triggers = self._rule_engine.process(snapshot.tracked, frame.timestamp, dt)
+        triggers = self._rule_engine.process(snapshot.tracked, rule_time, dt)
         self._emitted_triggers += len(triggers)
 
         for trigger in triggers:
@@ -459,7 +473,7 @@ class CVWorker:
                 confidence=trigger.confidence,
                 details=trigger.details,
             )
-            incident_id = self._persist(trigger)
+            incident_id = self._persist(trigger, captured_at=frame.timestamp)
             if incident_id is not None and self._evidence_store is not None:
                 self._open_window(trigger, incident_id, frame)
             if self._on_trigger is not None:
@@ -474,7 +488,9 @@ class CVWorker:
 
         return triggers
 
-    def _persist(self, trigger: RuleTrigger) -> int | None:
+    def _persist(
+        self, trigger: RuleTrigger, *, captured_at: float | None = None
+    ) -> int | None:
         """File a trigger as an incident, without letting persistence kill the stream.
 
         Losing the database must not stop detection: an unfiled threat is
@@ -482,7 +498,9 @@ class CVWorker:
         incident's id when there is one, so evidence can be attached later.
         """
         try:
-            incident_id = self._incident_sink.record(self._build_record(trigger))
+            incident_id = self._incident_sink.record(
+                self._build_record(trigger, captured_at=captured_at)
+            )
         except Exception:
             self._failed_records += 1
             logger.exception(
@@ -495,13 +513,18 @@ class CVWorker:
         self._recorded_incidents += 1
         return incident_id
 
-    def _build_record(self, trigger: RuleTrigger) -> IncidentRecord:
+    def _build_record(
+        self, trigger: RuleTrigger, *, captured_at: float | None = None
+    ) -> IncidentRecord:
+        # File rules run on media time (seconds from the start of the clip).
+        # The incident row keeps the wall-clock moment the frame was read.
+        recorded_at = captured_at if captured_at is not None else trigger.timestamp
         return IncidentRecord.from_trigger(
             camera_id=self._camera_id,
             event_type=trigger.rule_id,
             severity=trigger.severity,
             confidence=trigger.confidence,
-            timestamp=trigger.timestamp,
+            timestamp=recorded_at,
             track_ids=(trigger.tracker_id,),
             model_version=settings.model.detector_name,
             metadata={
@@ -523,7 +546,10 @@ class CVWorker:
         closed and encoded once a later frame numbers past that budget.
         """
         pre = self._rolling_buffer.tail(self._pre_event_frames())
-        until_frame = frame.frame_number + self._post_event_frames()
+        # Count the post-roll in processed frames. Source frame numbers jump
+        # by the sample stride, so adding the same count to them closes the
+        # clip after a fraction of the configured seconds.
+        until_frame = self._processed_frames + self._post_event_frames()
         window = _ActiveWindow(
             incident_id=incident_id,
             trigger=trigger,
@@ -540,17 +566,19 @@ class CVWorker:
             pre_frames=len(pre),
         )
 
-    def _append_to_active_windows(self, buffered: BufferedFrame) -> None:
+    def _append_to_active_windows(
+        self, buffered: BufferedFrame, processed: int
+    ) -> None:
         """Feed post-event frames to every window still waiting for them."""
         for window in self._active_windows:
-            if buffered.frame_number <= window.until_frame:
+            if processed <= window.until_frame:
                 window.frames.append(buffered)
 
-    def _close_windows(self, frame_number: int) -> None:
+    def _close_windows(self, processed: int) -> None:
         """Finalize any window whose post-event budget is spent."""
         remaining: list[_ActiveWindow] = []
         for window in self._active_windows:
-            if frame_number > window.until_frame:
+            if processed > window.until_frame:
                 self._finalize_window(window)
             else:
                 remaining.append(window)

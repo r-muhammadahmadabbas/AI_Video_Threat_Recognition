@@ -12,16 +12,12 @@ from __future__ import annotations
 from workers.cv_worker.camera_config import FULL_FRAME_ZONE_ID
 from workers.cv_worker.rules.base import BehaviorRule, Zone
 from workers.cv_worker.rules.config import (
-    CrowdAnomalyConfig,
     FightConfig,
-    LoiterConfig,
     PersonDownConfig,
     WeaponConfig,
 )
-from workers.cv_worker.rules.crowd import CrowdMotionRule
 from workers.cv_worker.rules.fight import FightRule
 from workers.cv_worker.rules.geometry import Polygon
-from workers.cv_worker.rules.loitering import LoiterRule
 from workers.cv_worker.rules.person_down import PersonDownRule
 from workers.cv_worker.rules.weapon import WeaponRule
 
@@ -37,15 +33,10 @@ def full_frame_zone() -> Zone:
 
 
 def default_live_rules() -> list[BehaviorRule]:
+    """Active live rules. Loitering / crowd remain implemented but disabled
+    via ``TEMPORARILY_DISABLED_RULE_TYPES`` until we turn them back on.
+    """
     return [
-        LoiterRule(
-            rule_id="loitering",
-            rule_name="Loitering",
-            zone_id=FULL_FRAME_ZONE_ID,
-            zone_name="Full frame",
-            severity="low",
-            config=LoiterConfig(),
-        ),
         PersonDownRule(
             rule_id="person_down",
             rule_name="Person down",
@@ -69,13 +60,5 @@ def default_live_rules() -> list[BehaviorRule]:
             zone_name="Full frame",
             severity="high",
             config=FightConfig(),
-        ),
-        CrowdMotionRule(
-            rule_id="crowd_anomaly",
-            rule_name="Crowd anomaly",
-            zone_id=FULL_FRAME_ZONE_ID,
-            zone_name="Full frame",
-            severity="medium",
-            config=CrowdAnomalyConfig(),
         ),
     ]

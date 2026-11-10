@@ -74,15 +74,24 @@ class WeaponRule(BehaviorRule):
             # restart the residency clock when confidence recovers.
             seen.add(tracker_id)
 
-            if observation.track.confidence < self.config.min_confidence:
-                continue
-
-            episode = self._episodes.setdefault(tracker_id, _Episode())
-
-            if observation.inside_expanded and observation.track.weapon_detected:
-                self._advance_inside(episode, dt)
+            episode = self._episodes.get(tracker_id)
+            if not observation.track.weapon_checked:
+                # The model did not run. Hold the last decision and keep the
+                # clock moving; a skipped frame is not evidence the weapon left.
+                if episode is None or not episode.clock_started:
+                    continue
+                if episode.exit_seconds > 0.0:
+                    self._advance_outside(episode, dt)
+                else:
+                    self._advance_inside(episode, dt)
             else:
-                self._advance_outside(episode, dt)
+                if observation.track.confidence < self.config.min_confidence:
+                    continue
+                episode = self._episodes.setdefault(tracker_id, _Episode())
+                if observation.inside_expanded and observation.track.weapon_detected:
+                    self._advance_inside(episode, dt)
+                else:
+                    self._advance_outside(episode, dt)
 
             if not episode.clock_started or episode.triggered:
                 continue
