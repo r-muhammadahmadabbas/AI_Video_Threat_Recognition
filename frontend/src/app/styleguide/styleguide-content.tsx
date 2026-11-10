@@ -1,6 +1,6 @@
 "use client";
 
-import { TriangleAlert } from "lucide-react";
+import { Plus, TriangleAlert, Video } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,8 +19,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { FormField, FormSection } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -32,6 +32,13 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingBlock,
+} from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { StatusDot } from "@/components/status-dot";
 import { SeverityBadge, StatusBadge } from "@/components/status-badges";
 import { classInfo } from "@/lib/labels";
 
@@ -92,14 +99,16 @@ function Section({
 export function StyleguideContent() {
   return (
     <main className="mx-auto max-w-5xl space-y-10 p-8">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Obsidian Ops — Styleguide
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Dev-only reference for tokens, primitives, and threat vocabulary.
-        </p>
-      </header>
+      <PageHeader
+        title="Obsidian Ops — Styleguide"
+        description="Dev-only reference for tokens, primitives, and Operate-mode patterns."
+        actions={
+          <Button size="sm" variant="outline" className="gap-1.5">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Example action
+          </Button>
+        }
+      />
 
       <Section title="Tokens">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -115,7 +124,11 @@ export function StyleguideContent() {
         </div>
       </Section>
 
-      <Section title="Glass">
+      <Section title="Glass (optional HUD only)">
+        <p className="text-sm text-muted-foreground">
+          Reserved for rare overlays. Shell chrome, dialogs, and toasts use solid
+          surfaces — not decorative blur.
+        </p>
         <div
           className="grid gap-4 rounded-lg border border-border p-6 sm:grid-cols-2"
           style={{
@@ -147,7 +160,7 @@ export function StyleguideContent() {
         </div>
       </Section>
 
-      <Section title="Buttons">
+      <Section title="Buttons (≈44px targets)">
         <div className="flex flex-wrap items-center gap-3">
           <Button>Primary</Button>
           <Button variant="secondary">Secondary</Button>
@@ -161,9 +174,22 @@ export function StyleguideContent() {
             <TriangleAlert className="h-4 w-4" />
           </Button>
         </div>
+        <p className="text-xs text-muted-foreground">
+          Press feedback uses a light scale; reduced-motion disables it.
+        </p>
       </Section>
 
-      <Section title="Badges & severity">
+      <Section title="Status (color + text)">
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <span className="inline-flex items-center gap-2">
+            <StatusDot online />
+            Online
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <StatusDot online={false} />
+            Offline
+          </span>
+        </div>
         <div className="flex flex-wrap gap-3">
           <Badge>Default</Badge>
           <Badge variant="secondary">Secondary</Badge>
@@ -202,6 +228,55 @@ export function StyleguideContent() {
         </div>
       </Section>
 
+      <Section title="Feedback states">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ErrorState
+            message="Example load failure"
+            onRetry={() => undefined}
+          />
+          <EmptyState
+            title="Nothing here yet"
+            description="Empty states can carry a primary action."
+            icon={Video}
+            action={
+              <Button size="sm" variant="outline">
+                Add item
+              </Button>
+            }
+          />
+        </div>
+        <LoadingBlock rows={3} className="max-w-md" />
+      </Section>
+
+      <Section title="Forms">
+        <FormSection
+          title="Example section"
+          description="FormField + FormSection keep CRUD dialogs consistent."
+          className="max-w-md"
+        >
+          <FormField
+            id="sg-name"
+            label="Camera name"
+            hint="Shown in rails and incident rows."
+          >
+            <Input id="sg-name" placeholder="Gate 3 — North" />
+          </FormField>
+          <FormField label="Severity floor" error="Example field error">
+            <Select defaultValue="medium">
+              <SelectTrigger aria-label="Severity floor" aria-invalid>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="critical">Critical</SelectItem>
+              </SelectContent>
+            </Select>
+          </FormField>
+        </FormSection>
+      </Section>
+
       <Section title="Alerts">
         <div className="space-y-3">
           <Alert>
@@ -221,29 +296,6 @@ export function StyleguideContent() {
             <AlertTitle>Critical</AlertTitle>
             <AlertDescription>Action required immediately.</AlertDescription>
           </Alert>
-        </div>
-      </Section>
-
-      <Section title="Forms">
-        <div className="grid max-w-md gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="sg-name">Camera name</Label>
-            <Input id="sg-name" placeholder="Gate 3 — North" />
-          </div>
-          <div className="space-y-2">
-            <Label>Severity floor</Label>
-            <Select defaultValue="medium">
-              <SelectTrigger aria-label="Severity floor">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="low">Low</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
         </div>
       </Section>
 
@@ -280,7 +332,7 @@ export function StyleguideContent() {
               <DialogHeader>
                 <DialogTitle>Confirm action</DialogTitle>
                 <DialogDescription>
-                  Dialogs render on a glass surface with a 160ms entrance.
+                  Dialogs use a solid surface-1 panel with a 160ms entrance.
                 </DialogDescription>
               </DialogHeader>
               <div className="flex justify-end gap-2">
@@ -301,7 +353,9 @@ export function StyleguideContent() {
         <Card className="max-w-sm">
           <CardHeader>
             <CardTitle>Card title</CardTitle>
-            <CardDescription>Tier-1 surface, hairline border.</CardDescription>
+            <CardDescription>
+              Soft top highlight, hairline border, surface-1 fill.
+            </CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             Cards sit on <code className="font-mono text-xs">surface-1</code>{" "}

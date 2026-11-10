@@ -20,7 +20,7 @@ const FALLBACKS: ChartColors = {
   high: "oklch(0.74 0.17 55)",
   medium: "oklch(0.84 0.14 92)",
   low: "oklch(0.74 0.11 240)",
-  primary: "oklch(0.8 0.13 205)",
+  primary: "oklch(0.82 0.14 85)",
   ok: "oklch(0.78 0.16 150)",
   foreground: "oklch(0.96 0.005 260)",
   muted: "oklch(0.72 0.02 260)",
