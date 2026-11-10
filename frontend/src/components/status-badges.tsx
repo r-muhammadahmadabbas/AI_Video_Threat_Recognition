@@ -32,8 +32,10 @@ export function SeverityBadge({
         TOKEN_CLASSES[info.token] ?? TOKEN_CLASSES.neutral,
         className,
       )}
+      title={`Severity: ${info.label}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="sr-only">Severity </span>
       {info.label}
     </span>
   );
@@ -55,8 +57,10 @@ export function StatusBadge({
         TOKEN_CLASSES[info.token] ?? TOKEN_CLASSES.neutral,
         className,
       )}
+      title={`Status: ${info.label}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="sr-only">Status </span>
       {info.label}
     </span>
   );
